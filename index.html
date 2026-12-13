@@ -1,0 +1,2748 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta name="description" content="Автономный тренажёр по параллельным алгоритмам для студентов колледжа.">
+  <title>Параллельные вычисления</title>
+  <style>
+:root {
+  color-scheme: light;
+  --bg: #f7f8f5;
+  --surface: #fff;
+  --ink: #1b2724;
+  --muted: #52635e;
+  --accent: #14604d;
+  --accent-strong: #0c4738;
+  --accent-light: #e7f2eb;
+  --line: #dce5df;
+  --grid: #e6ede8;
+  --ser: #365875;
+  --par: #257962;
+  --over: #aa6426;
+  --warn: #9c3e36;
+  --radius: 12px;
+  font: 16px/1.53 system-ui, -apple-system, "Segoe UI", sans-serif;
+  color: var(--ink);
+  background: var(--bg);
+}
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; }
+a { color: var(--accent-strong); }
+button, select, input, textarea { font: inherit; }
+button, select, input[type="checkbox"], input[type="range"] { cursor: pointer; }
+button:disabled, input:disabled, select:disabled { cursor: default; opacity: .58; }
+:focus-visible { outline: 3px solid #227b65; outline-offset: 3px; }
+.skip { position: absolute; transform: translateY(-150%); z-index: 4; background: white; padding: 8px; }
+.skip:focus { transform: none; }
+[hidden] { display: none !important; }
+.shell { width: min(1120px, calc(100% - 72px)); margin-inline: auto; }
+.site-header { border-bottom: 1px solid var(--line); background: var(--surface); }
+.header-layout { min-height: 67px; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.brand { display: inline-flex; gap: 11px; align-items: center; color: var(--ink); text-decoration: none; font-weight: 680; }
+.site-footer { display: flex; justify-content: space-between; gap: 20px; font-size: .79rem; color: var(--muted); padding-block: 20px 24px; border-top: 1px solid var(--line); margin-top: 58px; }
+#main { flex: 1; padding-top: 31px; min-width: 0; }
+h1, h2, h3, p, figure { margin: 0; }
+h1, h2, h3 { line-height: 1.12; letter-spacing: -.025em; }
+h1 { font-size: clamp(2.15rem, 3.8vw, 3.25rem); }
+h2 { font-size: 1.52rem; }
+h3 { font-size: 1.125rem; }
+p + p { margin-top: .6em; }
+.lead { color: var(--muted); max-width: 56ch; }
+.caption, figcaption, .muted { color: var(--muted); font-size: .865rem; }
+.eyebrow { color: var(--accent); font-size: .73rem; font-weight: 750; letter-spacing: .12em; text-transform: uppercase; }
+.hero { display: grid; grid-template-columns: 1fr .91fr; align-items: center; gap: clamp(18px, 5vw, 70px); padding: 20px 0 28px; }
+.hero h1 { font-size: clamp(2.65rem, 5.85vw, 5.15rem); letter-spacing: -.068em; line-height: .99; margin: 13px 0 19px; }
+.hero .lead { font-size: 1.03rem; max-width: 47ch; }
+.hero figure { min-width: 0; background: var(--accent-light); border: 1px solid #d6e5db; border-radius: 16px; padding: 22px 24px 18px; }
+.hero figcaption { margin-top: 9px; font-size: .79rem; }
+.hero-title { font-weight: 650; color: var(--accent-strong); font-size: .92rem; }
+.topic-heading { display: flex; justify-content: space-between; align-items: baseline; gap: 15px; margin: 0 0 12px; }
+.topic-heading .muted { font-variant-numeric: tabular-nums; }
+.topic-list { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); display: grid; }
+.topic-row { display: grid; grid-template-columns: 46px 1fr auto 18px; align-items: center; gap: 16px; padding: 9px 19px; text-decoration: none; color: var(--ink); min-height: 62px; }
+.topic-row + .topic-row { border-top: 1px solid var(--line); }
+.topic-row:first-child { border-radius: var(--radius) var(--radius) 0 0; }
+.topic-row:last-child { border-radius: 0 0 var(--radius) var(--radius); }
+.topic-row:hover, .topic-row:focus-visible { background: #f0f7f2; }
+.topic-number { color: var(--accent); font-weight: 720; font-variant-numeric: tabular-nums; font-size: .93rem; display: grid; place-items: center; width: 36px; height: 36px; border: 1px solid #dae7de; border-radius: 8px; }
+.topic-row strong { display: block; font-size: 1.035rem; }
+.topic-row .caption { display: block; font-size: .81rem; }
+.topic-progress { color: var(--muted); font-size: .79rem; white-space: nowrap; }
+.arrow { color: var(--accent); font-size: 1.15rem; }
+.crumb { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--muted); font-size: .86rem; margin-bottom: 15px; }
+.crumb a { text-decoration: none; }
+.crumb a:hover { text-decoration: underline; }
+.theme-header { margin-bottom: 23px; }
+.theme-header .lead { margin-top: 7px; }
+.theme-body { display: grid; grid-template-columns: 208px minmax(0, 1fr); gap: 24px; align-items: start; }
+.side { display: grid; gap: 6px; position: sticky; top: 16px; }
+.side a { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; align-items: baseline; gap: 6px; padding: 9px 10px; text-decoration: none; border: 1px solid transparent; border-radius: 8px; font-size: .88rem; line-height: 1.3; color: var(--ink); }
+.side a:hover { background: #f0f5f0; }
+.side a[aria-current] { border-color: #cbded2; background: var(--accent-light); font-weight: 670; }
+.side .side-index, .side .passed-mark { color: var(--accent); font-size: .79rem; }
+.side .side-actions { border-top: 1px solid var(--line); display: grid; gap: 8px; padding-top: 13px; margin-top: 9px; }
+.exercise { border: 1px solid var(--line); background: var(--surface); border-radius: var(--radius); min-width: 0; }
+.exercise > section, .exercise > header { padding: 19px 22px; }
+.exercise > * + * { border-top: 1px solid var(--line); }
+.exercise-title { display: flex; align-items: start; justify-content: space-between; flex-wrap: wrap; gap: 9px 12px; }
+.exercise .lead { margin-top: 8px; max-width: 75ch; font-size: .945rem; }
+.mode { display: inline-flex; align-items: center; gap: 4px; background: #f2f5f2; padding: 3px; border: 1px solid var(--line); border-radius: 8px; }
+.mode button { border: 0; color: var(--muted); background: transparent; padding: 3px 8px; font-size: .77rem; border-radius: 5px; }
+.mode button[aria-pressed="true"] { color: var(--accent-strong); font-weight: 660; box-shadow: 0 1px 3px #162b2420; background: white; }
+.formula { margin-top: 11px; color: var(--ink); line-height: 1.7; font-size: .875rem; }
+.formula-line { display: inline-block; margin: 0 12px 3px 0; padding: 2px 6px; border-radius: 4px; background: #f0f5f0; font-variant-numeric: lining-nums; }
+.frac { display: inline-grid; vertical-align: middle; text-align: center; line-height: 1.15; margin-inline: .12em; }
+.frac > span:first-child { border-bottom: 1px solid currentColor; padding-inline: .13em; }
+.prediction { display: flex; gap: 10px; align-items: end; flex-wrap: wrap; background: #f8faf8; }
+.prediction .field { flex: 1 1 240px; }
+.experiment { display: grid; grid-template-columns: minmax(145px, .34fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+.controls, .stack, .answer-area { display: grid; gap: 11px; align-content: start; min-width: 0; }
+.controls { position: relative; }
+.field { display: grid; gap: 4px; min-width: 0; }
+.field > span:first-child { font-size: .81rem; color: var(--muted); font-weight: 630; }
+.field .field-value { color: var(--accent-strong); font-weight: 750; }
+select, input:not([type="checkbox"]):not([type="range"]):not([type="file"]), textarea {
+  color: var(--ink); border: 1px solid #ccd9d0; background: white; border-radius: 7px; padding: 6px 8px; width: 100%; min-width: 0; min-height: 35px;
+}
+textarea { min-height: 84px; resize: vertical; }
+input[type="range"], input[type="checkbox"], progress { accent-color: var(--accent); }
+input[type="range"] { width: 100%; margin: 0; }
+.check { display: flex; gap: 7px; align-items: baseline; font-size: .82rem; }
+.check input { margin: .2em 0; align-self: center; }
+.button { display: inline-flex; align-items: center; justify-content: center; border: 1px solid transparent; border-radius: 7px; min-height: 35px; padding: 6px 11px; font-size: .835rem; font-weight: 670; line-height: 1.25; text-decoration: none; text-align: center; }
+.button.primary { background: var(--accent); color: white; }
+.button.primary:hover:not(:disabled) { background: var(--accent-strong); }
+.button.secondary { border-color: #cddbd1; background: #f8faf8; color: var(--accent-strong); }
+.button.secondary:hover:not(:disabled) { background: var(--accent-light); }
+.button.subtle { border-color: transparent; background: transparent; color: var(--accent-strong); }
+.button.subtle:hover:not(:disabled) { background: var(--accent-light); }
+.button-row { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; }
+.plot { padding: 10px 10px 6px; border: 1px solid var(--line); background: #fcfdfc; border-radius: 8px; min-width: 0; }
+.plot svg, .hero svg { display: block; width: 100%; height: auto; overflow: visible; }
+.plot text, .hero text { font-family: system-ui, sans-serif; fill: var(--muted); }
+.plot figcaption { margin: 0 4px 5px; font-size: .8rem; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 13px; color: var(--muted); font-size: .77rem; }
+.legend span { display: inline-flex; gap: 5px; align-items: center; }
+.swatch { width: 10px; height: 10px; border-radius: 2px; display: inline-block; flex: none; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(99px, 100%), 1fr)); gap: 8px; }
+.stat { display: grid; gap: 2px; padding: 8px 10px; background: #f1f6f2; border-radius: 7px; min-width: 0; }
+.stat strong { font-size: 1.085rem; line-height: 1.2; }
+.stat span { color: var(--muted); font-size: .73rem; }
+.table-frame { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: .8rem; font-variant-numeric: tabular-nums; }
+th, td { padding: 5px 8px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); }
+th { color: var(--muted); font-weight: 660; }
+td:last-child, th:last-child { padding-right: 1px; }
+tbody tr.current { background: #e9f4ed; }
+.answer-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 179px), 1fr)); gap: 10px; }
+.answer-grid .wide { grid-column: 1 / -1; }
+.status { padding: 7px 10px; border-radius: 6px; background: #eef5f0; color: var(--accent-strong); font-size: .855rem; }
+.status.error, .error-text { color: #842d27; }
+.status.error { background: #faeeeb; }
+.placeholder { min-height: 170px; display: grid; place-content: center; text-align: center; padding: 15px; border: 1px dashed #cddbd2; border-radius: 8px; color: var(--muted); font-size: .87rem; background: #fafcf9; }
+details { color: var(--muted); font-size: .84rem; }
+summary { color: var(--accent-strong); cursor: pointer; }
+details > :not(summary) { margin-top: 6px; }
+.viz { min-width: 0; }
+.viewport { position: relative; isolation: isolate; overflow: hidden; border-radius: 8px; background: #15241f; }
+.viewport canvas { display: block; width: 100%; height: auto; }
+.viewport canvas + canvas { position: absolute; inset: 0; }
+progress { width: 100%; height: 9px; }
+.inline-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.dots { display: grid; grid-template-columns: repeat(16, 1fr); gap: 4px; padding: 6px 0; }
+.dot { height: 8px; border-radius: 2px; background: #dfebe2; }
+.playback { margin: 5px 0 3px; }
+.playback select { width: auto; min-height: 30px; font-size: .8rem; }
+.playback .button { min-height: 30px; }
+.playback .clock { font: .81rem/1.5 system-ui; color: var(--muted); min-width: 60px; }
+.plan-board { display: grid; gap: 5px; }
+.plan-lane { display: flex; gap: 7px; flex-wrap: wrap; align-items: center; border: 1px dashed #a9c5b5; border-radius: 6px; padding: 7px; min-height: 45px; font-size: .79rem; }
+.plan-lane.drag-over { background: var(--accent-light); }
+.plan-card { background: #e2efe7; border-radius: 4px; padding: 3px 8px; cursor: grab; }
+.plan-card:active { cursor: grabbing; }
+dialog { width: min(490px, calc(100% - 24px)); max-height: 90vh; overflow: auto; padding: 22px; border: 1px solid var(--line); border-radius: 12px; color: var(--ink); }
+dialog::backdrop { background: #182b2580; }
+.dialog-title { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+@media (max-width: 950px) {
+  .shell { width: calc(100% - 42px); }
+  .theme-body { grid-template-columns: 172px minmax(0, 1fr); gap: 14px; }
+  .exercise > section, .exercise > header { padding-inline: 15px; }
+}
+@media (max-width: 730px) {
+  .shell { width: calc(100% - 26px); }
+  #main { padding-top: 19px; }
+  .hero { grid-template-columns: 1fr; gap: 20px; padding: 15px 0 29px; }
+  .hero h1 { margin-bottom: 13px; }
+  .hero figure { max-width: 490px; padding: 14px 16px; }
+  .site-footer { margin-top: 33px; }
+  .theme-body { grid-template-columns: 1fr; }
+  .side { position: static; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .side .side-actions { margin: 0; grid-column: 1 / -1; grid-template-columns: max-content max-content; }
+  .side a { padding-block: 6px; }
+}
+@media (max-width: 470px) {
+  .experiment { grid-template-columns: 1fr; }
+  .controls { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; }
+  .controls > h3, .controls > .wide, .controls > .caption, .controls > .button-row { grid-column: 1 / -1; }
+  .topic-row { grid-template-columns: 30px 1fr auto; padding-inline: 10px; gap: 8px; }
+  .topic-number { width: 29px; height: 31px; }
+  .topic-row .arrow { display: none; }
+  .topic-progress { font-size: .72rem; white-space: normal; text-align: right; max-width: 60px; }
+  .site-footer { flex-wrap: wrap; }
+}
+.side-label { margin: 7px 10px 0; color: var(--muted); font-size: .75rem; }
+.status ul { margin: 4px 0 0; padding-left: 1.25em; }
+[aria-invalid="true"] { border-color: var(--warn) !important; }
+
+.prediction.is-recorded { padding-block: 9px; }
+.prediction.is-recorded details { width: 100%; }
+.prediction.is-recorded label { margin-top: 7px; }
+</style>
+</head>
+<body>
+  <a class="skip" href="#main">К содержанию</a>
+  <header class="site-header">
+    <div class="shell header-layout">
+      <a class="brand" href="#" aria-label="Практикум, главная">
+        <svg viewBox="0 0 32 32" width="32" height="32" aria-hidden="true">
+          <rect width="32" height="32" rx="8" fill="#14604d"/>
+          <path d="M8 10h16M8 16h10m3 0h3M8 22h6m3 0h7" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/>
+        </svg>
+        <span>Практикум</span>
+      </a>
+      <button id="data-button" class="button subtle" type="button">Вариант и данные</button>
+    </div>
+  </header>
+  <main class="shell" id="main" tabindex="-1"></main>
+  <footer class="shell site-footer"><span>Параллельные вычисления</span><span>Автономный учебный практикум</span></footer>
+  <dialog id="data-dialog" aria-labelledby="data-title"></dialog>
+  <script type="module">
+// src/models.mjs
+const coreCounts = Array.from({length: 32}, (_, index) => index + 1);
+const configCounts = [1, 2, 4, 6, 8, 12, 16, 24, 32];
+const engineBase = [8, 40, 0.6];
+const engineOptimizations = [[3, 40, 0.6], [8, 20, 0.6]];
+const modelEpsilon = 1e-9;
+
+function frame(n, [s, p, h]) {
+  const parallel = p / n;
+  const overhead = h * (n - 1);
+  const time = s + parallel + overhead;
+  const speedup = (s + p) / time;
+  return {n, serial: s, parallel, overhead, time, fps: 1000 / time,
+    speedup, efficiency: speedup / n, cost: n * time, ratio: overhead / (s + parallel)};
+}
+function amdahl(n, fraction) {
+  return 1 / (fraction + (1 - fraction) / n);
+}
+function amdahlLimit(fraction) {
+  return fraction === 0 ? Infinity : 1 / fraction;
+}
+function gustafson(n, fraction) {
+  return n - (n - 1) * fraction;
+}
+function configurations(parameters, fps) {
+  const points = configCounts.map(n => frame(n, parameters));
+  const fastest = [...points].sort((a, b) => a.time - b.time);
+  const allowed = points.filter(point => point.time <= 1000 / fps + modelEpsilon);
+  allowed.sort((a, b) => {
+    const difference = a.cost - b.cost;
+    return Math.abs(difference) < modelEpsilon ? a.time - b.time : difference;
+  });
+  return {points, fastest, allowed};
+}
+function world(n, fps, objects = 0) {
+  const budget = 1000 / fps;
+  const base = 3 + 0.4 * (n - 1);
+  const capacity = Math.max(0, Math.floor(n * (budget - base) / 0.025 + modelEpsilon));
+  const time = base + 0.025 * objects / n;
+  return {capacity, time, fits: time <= budget + modelEpsilon, baselineFits: base <= budget + modelEpsilon};
+}
+
+function makeTiles(width, height, size) {
+  const tiles = [];
+  for (let y = 0; y < height; y += size) {
+    for (let x = 0; x < width; x += size) {
+      tiles.push({id: tiles.length, x, y, w: Math.min(size, width - x), h: Math.min(size, height - y)});
+    }
+  }
+  return tiles;
+}
+
+// Self-contained so the exact same kernel can run inside a Blob worker.
+function mandelTile(tile, width, height, limit) {
+  const pixels = new Uint16Array(tile.w * tile.h);
+  let work = 0;
+  let index = 0;
+  for (let y = tile.y; y < tile.y + tile.h; y++) {
+    const cy = -1.2 + 2.4 * y / Math.max(1, height - 1);
+    for (let x = tile.x; x < tile.x + tile.w; x++) {
+      const cx = -2.2 + 3.2 * x / Math.max(1, width - 1);
+      let re = 0;
+      let im = 0;
+      let k = 0;
+      do {
+        const nextRe = re * re - im * im + cx;
+        im = 2 * re * im + cy;
+        re = nextRe;
+        k++;
+      } while (k < limit && re * re + im * im <= 4);
+      pixels[index++] = k;
+      work += k;
+    }
+  }
+  return {pixels, work};
+}
+function copyTile(image, width, tile, pixels) {
+  for (let row = 0; row < tile.h; row++) {
+    const begin = row * tile.w;
+    image.set(pixels.subarray(begin, begin + tile.w), (tile.y + row) * width + tile.x);
+  }
+}
+function equalPixels(first, second) {
+  return first.length === second.length && first.every((value, index) => value === second[index]);
+}
+function median(samples) {
+  const sorted = [...samples].sort((a, b) => a - b);
+  return sorted[Math.floor(sorted.length / 2)];
+}
+
+function scheduleJobs(jobs, workers, strategy, fee = 0) {
+  const lanes = Array.from({length: workers}, () => []);
+  const ends = Array(workers).fill(0);
+  function assign(lane, job) {
+    const start = ends[lane];
+    const end = start + job.duration + fee;
+    lanes[lane].push({...job, start, end});
+    ends[lane] = end;
+  }
+  if (strategy === 'static') {
+    const groupSize = Math.floor(jobs.length / workers);
+    let offset = 0;
+    for (let lane = 0; lane < workers; lane++) {
+      const count = groupSize + Number(lane < jobs.length % workers);
+      for (const job of jobs.slice(offset, offset + count)) assign(lane, job);
+      offset += count;
+    }
+  } else if (strategy === 'cyclic') {
+    jobs.forEach((job, index) => assign(index % workers, job));
+  } else {
+    const queue = strategy === 'heavy' ? [...jobs].sort((a, b) => b.duration - a.duration) : jobs;
+    for (const job of queue) assign(ends.indexOf(Math.min(...ends)), job);
+  }
+  const time = Math.max(...ends);
+  return {lanes, time, idle: ends.map(end => time - end),
+    useful: time ? jobs.reduce((sum, job) => sum + job.duration, 0) / (workers * time) : 0};
+}
+function recoverJobs(jobs, workers, fraction) {
+  const initial = scheduleJobs(jobs, workers, 'dynamic');
+  const failure = initial.time * fraction;
+  const completed = new Set();
+  const interrupted = new Set();
+  const lanes = initial.lanes.map(lane => lane.filter(job => job.start < failure)
+    .map(job => {
+      if (job.end <= failure + modelEpsilon) {
+        completed.add(job.id);
+        return job;
+      }
+      interrupted.add(job.id);
+      return {...job, end: failure, interrupted: true};
+    }));
+  const remaining = jobs.filter(job => !completed.has(job.id));
+  const recovery = scheduleJobs(remaining, workers - 1, 'heavy');
+  const restart = scheduleJobs(jobs, workers - 1, 'heavy');
+  recovery.lanes.forEach((lane, index) => {
+    lanes[index].push(...lane.map(job => ({...job, start: job.start + failure, end: job.end + failure})));
+  });
+  return {initial, failure, completed, interrupted, remaining, recovery, restart,
+    lanes, time: failure + recovery.time, restartTime: failure + restart.time};
+}
+
+const networkNames = {line: 'Линия', ring: 'Кольцо', star: 'Звезда', full: 'Полная сеть', cube: 'Гиперкуб'};
+function networkEdges(kind, n) {
+  const edges = [];
+  if (kind === 'cube' && (n & (n - 1)) !== 0) return edges;
+  for (let a = 0; a < n; a++) {
+    for (let b = a + 1; b < n; b++) {
+      const bit = a ^ b;
+      const link = (kind === 'line' && b === a + 1)
+        || (kind === 'ring' && (b === a + 1 || (a === 0 && b === n - 1)))
+        || (kind === 'star' && a === 0) || kind === 'full'
+        || (kind === 'cube' && (bit & (bit - 1)) === 0);
+      if (link) edges.push([a, b]);
+    }
+  }
+  return edges;
+}
+function shortestPath(edges, start, end, failed = -1) {
+  if (start === failed || end === failed) return null;
+  const queue = [start];
+  const parent = new Map([[start, null]]);
+  for (const from of queue) {
+    if (from === end) {
+      const path = [];
+      for (let node = end; node !== null; node = parent.get(node)) path.push(node);
+      return path.reverse();
+    }
+    for (const [a, b] of edges) {
+      const to = from === a ? b : from === b ? a : -1;
+      if (to < 0 || to === failed || parent.has(to)) continue;
+      parent.set(to, from);
+      queue.push(to);
+    }
+  }
+  return null;
+}
+function networkDiameter(edges, n, failed = -1) {
+  let longest = 0;
+  for (let a = 0; a < n; a++) {
+    for (let b = a + 1; b < n; b++) {
+      if (a === failed || b === failed) continue;
+      const path = shortestPath(edges, a, b, failed);
+      if (!path) return Infinity;
+      longest = Math.max(longest, path.length - 1);
+    }
+  }
+  return longest;
+}
+function robustNetwork(kind, n) {
+  const edges = networkEdges(kind, n);
+  return {kind, links: edges.length, normal: networkDiameter(edges, n),
+    worst: Math.max(...Array.from({length: n}, (_, failed) => networkDiameter(edges, n, failed)))};
+}
+
+function checkPlan(jobs, entries, workers) {
+  const lanes = Array.from({length: workers}, () => []);
+  const byId = new Map();
+  if (entries.length !== jobs.length) return {error: 'Назначьте все операции.'};
+  for (const entry of entries) {
+    const job = jobs.find(candidate => candidate.id === entry.id);
+    if (!job || byId.has(entry.id) || !lanes[entry.lane] || !Number.isFinite(entry.start) || entry.start < 0) {
+      return {error: 'Проверьте дорожки и моменты начала всех операций.'};
+    }
+    const block = {...job, ...entry, end: entry.start + job.duration};
+    lanes[entry.lane].push(block);
+    byId.set(block.id, block);
+  }
+  for (const lane of lanes) {
+    lane.sort((a, b) => a.start - b.start);
+    const overlap = lane.find((job, index) => index > 0 && lane[index - 1].end > job.start + modelEpsilon);
+    if (overlap) return {error: `Операции ${lane[lane.indexOf(overlap) - 1].id} и ${overlap.id} пересекаются на одной дорожке.`};
+    for (const job of lane) {
+      const late = job.after.find(id => byId.get(id).end > job.start + modelEpsilon);
+      if (late) return {error: `Операция ${job.id} должна начаться после завершения ${late}.`};
+    }
+  }
+  const time = Math.max(...[...byId.values()].map(job => job.end));
+  return {lanes, time, idle: lanes.map(lane => time - lane.reduce((sum, job) => sum + job.duration, 0))};
+}
+function criticalPath(jobs) {
+  const best = new Map();
+  function visit(job) {
+    if (best.has(job.id)) return best.get(job.id);
+    const options = job.after.map(id => visit(jobs.find(candidate => candidate.id === id)));
+    const previous = options.sort((a, b) => b.time - a.time)[0] || {time: 0, path: []};
+    const result = {time: previous.time + job.duration, path: [...previous.path, job.id]};
+    best.set(job.id, result);
+    return result;
+  }
+  return jobs.map(visit).sort((a, b) => b.time - a.time)[0];
+}
+function optimalPlanTime(jobs, workers) {
+  let best = Infinity;
+  const ends = Array(workers).fill(0);
+  const done = new Map();
+  // For the five teaching tasks, enumerate every precedence order and lane assignment.
+  function visit() {
+    if (done.size === jobs.length) {
+      best = Math.min(best, Math.max(...ends));
+      return;
+    }
+    for (const job of jobs) {
+      if (done.has(job.id) || job.after.some(id => !done.has(id))) continue;
+      const release = Math.max(0, ...job.after.map(id => done.get(id)));
+      for (let lane = 0; lane < workers; lane++) {
+        const previous = ends[lane];
+        const end = Math.max(previous, release) + job.duration;
+        if (end >= best) continue;
+        ends[lane] = end;
+        done.set(job.id, end);
+        visit();
+        done.delete(job.id);
+        ends[lane] = previous;
+      }
+    }
+  }
+  visit();
+  return best;
+}
+
+// src/variants.mjs
+const engineVariants = [[3, 40, 0.6], [4, 36, 0.4], [5, 30, 0.35], [2, 48, 0.5]];
+const imageVariants = [[800, 600, 100], [960, 540, 100], [640, 640, 140]];
+
+function variantsFor(journal) {
+  const game = journal % engineVariants.length;
+  const render = journal % imageVariants.length;
+  const warmup = journal % 3;
+  return {game, render, warmup, engine: engineVariants[game], image: imageVariants[render],
+    network: [{n: 6, limit: 3}, {n: 8, limit: 3}, {n: 4, limit: 1}][warmup]};
+}
+
+const exerciseArray = [12, 5, 8, 7, 3, 10, 6, 9, 4, 11, 2, 13];
+const planJobs = [
+  {id: 'A', title: 'Загрузка данных', duration: 2, after: []},
+  {id: 'B', title: 'Фильтрация записей', duration: 4, after: ['A']},
+  {id: 'C', title: 'Статистика исходных данных', duration: 3, after: ['A']},
+  {id: 'D', title: 'Обработка отфильтрованных записей', duration: 2, after: ['B']},
+  {id: 'E', title: 'Формирование отчёта', duration: 1, after: ['C', 'D']}
+];
+const queueJobs = [9, 2, 2, 9, 2, 2].map((duration, index) => ({id: index + 1, duration}));
+
+// src/render.mjs
+
+const imageBase = {width: 640, height: 480, limit: 80, tile: 80, workers: 4, palette: 'magma', grid: true};
+
+function abortError() {
+  return new DOMException('Вычисление отменено.', 'AbortError');
+}
+function nextTurn(signal) {
+  return new Promise((resolve, reject) => {
+    setTimeout(() => {
+      if (signal.aborted) reject(abortError());
+      else resolve();
+    }, 0);
+  });
+}
+function workerSource() {
+  return `${mandelTile.toString()}
+self.onmessage = ({data: {tile, width, height, limit}}) => {
+  const {pixels, work} = mandelTile(tile, width, height, limit);
+  self.postMessage({id: tile.id, pixels, work}, [pixels.buffer]);
+};`;
+}
+async function renderPixels(settings, count, signal, notify = () => {}) {
+  const started = performance.now();
+  const {width, height, limit} = settings;
+  const tiles = makeTiles(width, height, settings.tile);
+  const image = new Uint16Array(width * height);
+  const work = new Array(tiles.length);
+  let complete = 0;
+  function collect(tile, pixels, updates) {
+    copyTile(image, width, tile, pixels);
+    work[tile.id] = updates;
+    complete++;
+    notify({tile, pixels, complete, total: tiles.length});
+  }
+  if (signal.aborted) throw abortError();
+  if (count === 0) {
+    let lastYield = performance.now();
+    for (const tile of tiles) {
+      notify({tile, complete, total: tiles.length});
+      const {pixels, work: updates} = mandelTile(tile, width, height, limit);
+      collect(tile, pixels, updates);
+      if (performance.now() - lastYield >= 12) {
+        await nextTurn(signal);
+        lastYield = performance.now();
+      }
+    }
+  } else {
+    await new Promise((resolve, reject) => {
+      const pool = [];
+      let source;
+      let cursor = 0;
+      let closed = false;
+      function close(error) {
+        if (closed) return;
+        closed = true;
+        signal.removeEventListener('abort', cancel);
+        for (const worker of pool) worker.terminate();
+        if (source) URL.revokeObjectURL(source);
+        if (error) reject(error);
+        else resolve();
+      }
+      function cancel() {
+        close(abortError());
+      }
+      function next(worker) {
+        const tile = tiles[cursor++];
+        if (!tile) return;
+        notify({tile, complete, total: tiles.length});
+        worker.postMessage({tile, width, height, limit});
+      }
+      signal.addEventListener('abort', cancel, {once: true});
+      try {
+        source = URL.createObjectURL(new Blob([workerSource()], {type: 'text/javascript'}));
+        for (let i = 0; i < count; i++) {
+          const worker = new Worker(source);
+          pool.push(worker);
+          worker.onmessage = ({data}) => {
+            collect(tiles[data.id], data.pixels, data.work);
+            if (complete === tiles.length) close();
+            else next(worker);
+          };
+          worker.onerror = event => {
+            event.preventDefault();
+            close(new Error('Web Workers не запустились в этом браузере.'));
+          };
+          worker.onmessageerror = () => close(new Error('Не удалось получить результат работника.'));
+          next(worker);
+        }
+      } catch {
+        close(new Error('Web Workers не запустились в этом браузере.'));
+      }
+    });
+  }
+  if (signal.aborted) throw abortError();
+  return {image, work, tiles, seconds: (performance.now() - started) / 1000};
+}
+
+async function benchmarkPixels(settings, signal, progress, onRow) {
+  const modes = [0, 1, 2, 4, 8];
+  let reference;
+  let base;
+  for (const count of modes) {
+    const samples = [];
+    for (let run = 1; run <= 3; run++) {
+      const prefix = count ? `Пул × ${count}` : 'Последовательно';
+      progress(`${prefix} · запуск ${run} из 3`, ((modes.indexOf(count) * 3 + run - 1) / 15));
+      await nextTurn(signal);
+      const measured = await renderPixels(settings, count, signal, ({complete, total}) => {
+        progress(`${prefix} · запуск ${run} из 3`, (modes.indexOf(count) * 3 + run - 1 + complete / total) / 15);
+      });
+      if (!reference) reference = measured.image;
+      if (!equalPixels(reference, measured.image)) throw new Error('Массив итераций отличается от эталона.');
+      samples.push(measured.seconds);
+    }
+    const time = median(samples);
+    if (count === 0) base = time;
+    const speedup = base / time;
+    onRow({count, time, speedup, efficiency: speedup / (count || 1), samples});
+  }
+}
+
+// src/ui.mjs
+const tones = {green: '#257962', dark: '#154e43', blue: '#365875', ochre: '#aa6426',
+  red: '#a44a42', grid: '#dce6df', muted: '#52635e', gray: '#8ea19a'};
+const seriesColors = [tones.green, tones.blue, tones.ochre, '#7b5795', '#4b828b', '#a25d75'];
+
+function node(tag, attrs = {}, ...children) {
+  const element = document.createElement(tag);
+  for (const [key, value] of Object.entries(attrs)) {
+    if (value === undefined || value === null || value === false) continue;
+    if (key === 'class') element.className = value;
+    else if (key.startsWith('on')) element.addEventListener(key.slice(2), value);
+    else if (key === 'html') element.innerHTML = value; // Only used for authored formulas and static SVG.
+    else if (key in element && !key.startsWith('aria')) element[key] = value;
+    else element.setAttribute(key, value);
+  }
+  element.append(...children.flat().filter(child => child !== null && child !== undefined));
+  return element;
+}
+function vector(tag, attrs = {}, content) {
+  const element = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const [key, value] of Object.entries(attrs)) element.setAttribute(key, value);
+  if (content !== undefined) element.textContent = content;
+  return element;
+}
+function button(text, onClick, kind = 'secondary') {
+  return node('button', {class: `button ${kind}`, type: 'button', onclick: onClick}, text);
+}
+function buttons(...children) { return node('div', {class: 'button-row'}, children); }
+function fieldText(label, input) { return node('label', {class: 'field'}, node('span', {}, label), input); }
+function status(message, error = false) {
+  return node('p', {class: `status${error ? ' error' : ''}`, role: 'status'}, message);
+}
+function caption(content) { return node('p', {class: 'caption'}, content); }
+function fmt(value, digits = 2) {
+  if (!Number.isFinite(value)) return '—';
+  return new Intl.NumberFormat('ru-RU', {maximumFractionDigits: digits}).format(value);
+}
+function pct(value, digits = 1) { return `${fmt(value * 100, digits)} %`; }
+function numberOf(raw) {
+  const text = String(raw ?? '').trim().replace(',', '.');
+  return /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(text) ? Number(text) : NaN;
+}
+function near(raw, expected, tolerance = .025) {
+  return Math.abs(numberOf(raw) - expected) <= tolerance + 1e-10;
+}
+function stats(...items) {
+  return node('div', {class: 'stats'}, items.map(([name, value]) =>
+    node('div', {class: 'stat'}, node('strong', {}, value), node('span', {}, name))));
+}
+function table(headers, rows, highlight = -1) {
+  return node('div', {class: 'table-frame'}, node('table', {},
+    node('thead', {}, node('tr', {}, headers.map(title => node('th', {scope: 'col'}, title)))),
+    node('tbody', {}, rows.map((row, i) => node('tr', {class: i === highlight ? 'current' : ''},
+      row.map(cell => node('td', {}, cell)))))));
+}
+function legend(entries) {
+  return node('div', {class: 'legend'}, entries.map(([name, color]) => {
+    const swatch = node('i', {class: 'swatch', 'aria-hidden': 'true'});
+    swatch.style.background = color;
+    return node('span', {}, swatch, name);
+  }));
+}
+function selectBox(options, value, onChange) {
+  const input = node('select', {onchange: event => onChange(event.target.value)},
+    options.map(option => {
+      const [key, label] = Array.isArray(option) ? option : [option, option];
+      return node('option', {value: key}, label);
+    }));
+  input.value = String(value);
+  return input;
+}
+function drawLabel(svg, x, y, text, attrs = {}) {
+  svg.append(vector('text', {x, y, 'font-size': 11, ...attrs}, text));
+}
+function figure(svg, description) {
+  return node('figure', {class: 'plot'}, svg, description ? node('figcaption', {}, description) : null);
+}
+function xyPlot({series, xTitle, yTitle, marker, rule, scatter = false, xMin, yMin = 0, xTicks, yMax}) {
+  const width = 560;
+  const height = 232;
+  const left = 54, right = 21, top = 26, bottom = 49;
+  const points = series.flatMap(line => line.data);
+  const xStart = xMin ?? Math.min(...points.map(point => point.x));
+  const xEnd = Math.max(xStart + 1, ...points.map(point => point.x));
+  const peak = Math.max(yMin, rule?.value ?? yMin, ...points.map(point => point.y));
+  const yEnd = yMax ?? (peak > yMin ? yMin + (peak - yMin) * 1.08 : yMin + 1);
+  const plotBottom = height - bottom;
+  const X = x => left + (x - xStart) / (xEnd - xStart) * (width - left - right);
+  const Y = y => plotBottom - (y - yMin) / (yEnd - yMin) * (plotBottom - top);
+  const svg = vector('svg', {viewBox: `0 0 ${width} ${height}`, role: 'img', 'aria-label': `${yTitle} в зависимости от ${xTitle.toLowerCase()}`});
+  for (let i = 0; i <= 4; i++) {
+    const tick = yMin + i * (yEnd - yMin) / 4;
+    svg.append(vector('line', {x1: left, y1: Y(tick), x2: width - right, y2: Y(tick), stroke: tones.grid}));
+    drawLabel(svg, left - 8, Y(tick) + 4, fmt(tick, yEnd < .1 ? 4 : yEnd < 2 ? 2 : 1), {'text-anchor': 'end'});
+  }
+  const ticks = xTicks ?? Array.from({length: 5}, (_, i) => xStart + i * (xEnd - xStart) / 4);
+  for (const tick of ticks) {
+    if (tick < xStart || tick > xEnd) continue;
+    svg.append(vector('line', {x1: X(tick), y1: top, x2: X(tick), y2: plotBottom, stroke: tones.grid}));
+    drawLabel(svg, X(tick), plotBottom + 17, fmt(tick, xEnd < 2 ? 2 : 0), {'text-anchor': 'middle'});
+  }
+  if (rule) {
+    const y = Y(rule.value);
+    svg.append(vector('line', {x1: left, x2: width - right, y1: y, y2: y, stroke: tones.red, 'stroke-dasharray': '5 4'}));
+    drawLabel(svg, width - right - 4, y - 5, rule.label, {'text-anchor': 'end', style: `fill:${tones.red}`});
+  }
+  for (const [index, line] of series.entries()) {
+    const color = line.color ?? seriesColors[index % seriesColors.length];
+    if (!scatter) {
+      svg.append(vector('polyline', {points: line.data.map(point => `${X(point.x)},${Y(point.y)}`).join(' '),
+        fill: 'none', stroke: color, 'stroke-width': 2.5, 'stroke-dasharray': line.dash ?? ''}));
+    }
+    for (const point of line.data) {
+      const selected = marker !== undefined && point.x === marker;
+      if (!scatter && !selected) continue;
+      const dot = vector('circle', {cx: X(point.x), cy: Y(point.y), r: selected ? 5 : 4, fill: color, stroke: '#fff', 'stroke-width': 1.4});
+      dot.append(vector('title', {}, `${point.label ?? line.name}: ${fmt(point.x)}, ${fmt(point.y)}`));
+      svg.append(dot);
+      if (scatter && point.label) drawLabel(svg, X(point.x) + 6, Y(point.y) - 7, point.label);
+    }
+  }
+  drawLabel(svg, left, 16, yTitle);
+  drawLabel(svg, width - right, height - 8, xTitle, {'text-anchor': 'end'});
+  return node('div', {class: 'stack'}, figure(svg), series.length > 1 ? legend(series.map((line, i) =>
+    [line.name, line.color ?? seriesColors[i % seriesColors.length]])) : null);
+}
+
+function timelineView(lanes, time, options = {}) {
+  const width = 580, left = 69, right = 15, top = 17, laneHeight = 28;
+  const bottom = top + lanes.length * laneHeight;
+  const scale = (width - left - right) / (time || 1);
+  const X = value => left + value * scale;
+  const svg = vector('svg', {viewBox: `0 0 ${width} ${bottom + 44}`, role: 'img', 'aria-label': 'Расписание по дорожкам'});
+  for (let i = 0; i <= 5; i++) {
+    const tick = time * i / 5;
+    const x = X(tick);
+    svg.append(vector('line', {x1: x, x2: x, y1: top, y2: bottom, stroke: tones.grid}));
+    drawLabel(svg, x, bottom + 15, fmt(tick, 1), {'text-anchor': 'middle'});
+  }
+  const clips = [];
+  const events = new Set([0, time]);
+  lanes.forEach((lane, index) => {
+    const y = top + laneHeight * index;
+    drawLabel(svg, 1, y + 15, `${options.unit ?? 'Узел'} ${index + 1}`);
+    svg.append(vector('rect', {x: left, y: y + 2, width: width - left - right, height: 19, rx: 2, fill: '#edf2ee'}));
+    lane.forEach(job => {
+      const color = job.interrupted ? tones.red : job.color ?? seriesColors[hashColor(job.id) % seriesColors.length];
+      const rect = vector('rect', {x: X(job.start), y: y + 2, width: (job.end - job.start) * scale, height: 19,
+        rx: 1, fill: color, stroke: '#fff', 'stroke-width': .4});
+      rect.append(vector('title', {}, `${options.job ?? 'Операция'} ${job.id}: ${fmt(job.start)}–${fmt(job.end)}${job.interrupted ? ' (прервана)' : ''}`));
+      svg.append(rect);
+      let label;
+      if ((job.end - job.start) * scale >= 21) {
+        label = vector('text', {x: X((job.start + job.end) / 2), y: y + 15, 'text-anchor': 'middle',
+          'font-size': 10, style: 'fill:white'}, job.id);
+        svg.append(label);
+      }
+      clips.push({job, rect, label});
+      events.add(job.start);
+      events.add(job.end);
+    });
+  });
+  if (options.failure !== undefined) {
+    events.add(options.failure);
+    const x = X(options.failure);
+    svg.append(vector('line', {x1: x, x2: x, y1: 9, y2: bottom, stroke: tones.red, 'stroke-width': 2, 'stroke-dasharray': '5 3'}));
+    drawLabel(svg, x + (x > width - 58 ? -4 : 4), 11, 'Сбой', {'text-anchor': x > width - 58 ? 'end' : 'start'});
+  }
+  drawLabel(svg, width - right, bottom + 36, options.axis ?? 'Условное время', {'text-anchor': 'end'});
+  const cursor = vector('line', {y1: top, y2: bottom, stroke: tones.dark, 'stroke-width': 1.3});
+  svg.append(cursor);
+  const plot = figure(svg);
+  const play = playback(time, [...events], value => {
+    cursor.setAttribute('x1', X(value));
+    cursor.setAttribute('x2', X(value));
+    for (const {job, rect, label} of clips) {
+      const shown = Math.max(0, Math.min(job.end, value) - job.start);
+      rect.setAttribute('width', shown * scale);
+      if (label) label.style.visibility = value >= job.end ? 'visible' : 'hidden';
+    }
+    options.onFrame?.(value);
+  }, {full: true, signal: options.signal});
+  plot.append(play);
+  return plot;
+}
+function hashColor(id) {
+  return typeof id === 'number' ? id : [...String(id)].reduce((sum, ch) => sum + ch.charCodeAt(0), 0);
+}
+
+function playback(total, eventTimes, draw, {full = false, signal} = {}) {
+  const events = [...new Set(eventTimes)].sort((a, b) => a - b);
+  let value = full ? total : 0;
+  let previous = 0;
+  let running = 0;
+  const play = button('Старт', () => {
+    if (running) { pause(); return; }
+    if (value >= total) show(0);
+    if (!total) return;
+    previous = performance.now();
+    play.textContent = 'Пауза';
+    running = requestAnimationFrame(tick);
+  });
+  const step = button('Шаг', () => {
+    pause();
+    show(events.find(event => event > value + 1e-8) ?? total);
+  });
+  const reset = button('Сброс', () => { pause(); show(0); });
+  const speed = selectBox([['0.5', '0,5×'], ['1', '1×'], ['2', '2×'], ['4', '4×']], '1', () => {});
+  speed.setAttribute('aria-label', 'Скорость воспроизведения');
+  const clock = node('span', {class: 'clock'});
+  const toolbar = buttons(play, step, reset, speed, clock);
+  toolbar.classList.add('playback');
+  function show(next) {
+    value = next;
+    draw(value);
+    clock.textContent = `${fmt(value, 1)} / ${fmt(total, 1)}`;
+    step.disabled = value >= total;
+  }
+  function pause() {
+    cancelAnimationFrame(running);
+    running = 0;
+    play.textContent = 'Старт';
+  }
+  function tick(now) {
+    if (!toolbar.isConnected || signal?.aborted) { pause(); return; }
+    show(Math.min(total, value + (now - previous) / 5200 * total * Number(speed.value)));
+    previous = now;
+    if (value >= total) pause();
+    else running = requestAnimationFrame(tick);
+  }
+  signal?.addEventListener('abort', pause, {once: true});
+  show(value);
+  return toolbar;
+}
+function download(name, data, type) {
+  const url = URL.createObjectURL(data instanceof Blob ? data : new Blob([data], {type}));
+  node('a', {download: name, href: url}).click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function fill(parent, ...children) {
+  parent.replaceChildren(...children.flat().filter(child => child != null));
+}
+
+// src/game.mjs
+
+const gameTicks = [1, 8, 16, 24, 32];
+const gameAxes = {xTitle: 'Число ядер', xTicks: gameTicks};
+const optimizationChoices = [['serial', 'Сократить последовательный этап (s)'], ['parallel', 'Сократить параллельный этап (p)']];
+const yesNo = [['yes', 'Да'], ['no', 'Нет']];
+const gameRatio = '<span class="frac"><span>S(n)</span><span>n</span></span>';
+const frameFormula = '<span class="formula-line">T(n) = s + <span class="frac"><span>p</span><span>n</span></span> + h(n − 1)</span>';
+const frameMetrics = '<span class="formula-line">S(n) = <span class="frac"><span>T(1)</span><span>T(n)</span></span></span>'
+  + `<span class="formula-line">E(n) = ${gameRatio}</span>`;
+
+function gameProfile(point, target) {
+  const values = [point.serial, point.parallel, point.overhead];
+  const colors = [tones.blue, tones.green, tones.ochre];
+  const names = ['Последовательная работа', 'Параллельная работа', 'Накладные расходы'];
+  const budget = 1000 / target;
+  const svg = vector('svg', {viewBox: '0 0 560 93', role: 'img', 'aria-label': `Состав кадра, ${fmt(point.time)} мс`});
+  const X = value => 14 + (value / Math.max(budget, point.time) * 497);
+  let left = 0;
+  values.forEach((value, i) => {
+    const width = X(value) - X(0);
+    if (!value) return;
+    const rect = vector('rect', {x: X(left), y: 29, width, height: 33, fill: colors[i]});
+    rect.append(vector('title', {}, `${names[i]}: ${fmt(value)} мс`));
+    svg.append(rect);
+    if (width > 33) drawLabel(svg, X(left + value / 2), 50, fmt(value), {'text-anchor': 'middle', style: 'fill:white'});
+    left += value;
+  });
+  const x = X(budget);
+  svg.append(vector('line', {x1: x, x2: x, y1: 20, y2: 66, stroke: tones.red, 'stroke-width': 2, 'stroke-dasharray': '4 3'}));
+  drawLabel(svg, x, 14, `Бюджет ${fmt(budget)} мс`, {'text-anchor': x > 430 ? 'end' : 'middle', style: `fill:${tones.red}`});
+  drawLabel(svg, 14, 81, '0 мс');
+  return node('div', {class: 'stack'}, figure(svg), legend(names.map((name, i) => [name, colors[i]])));
+}
+function frameRow(point) {
+  return [point.n, fmt(point.time), fmt(point.fps), fmt(point.speedup, 3), pct(point.efficiency)];
+}
+function pointLine(name, callback, color, dash) {
+  return {name, data: coreCounts.map(n => ({x: n, y: callback(n)})), color, dash};
+}
+
+const theme4 = {
+  id: 4, title: 'Оптимизация игрового движка', description: 'Время кадра, ускорение и выбор числа ядер.',
+  tasks: [
+    {
+      title: 'Профилировщик кадра',
+      condition: 'Сравните 2, 4, 8 и 16 ядер. Отметьте эти конфигурации и вычислите ускорение и эффективность для 4 и 8 ядер. Оцените, достижимы ли 60 FPS.',
+      formula: frameFormula + frameMetrics + '<span class="formula-line">Бюджет = 1000 / FPS, мс</span>',
+      prediction: 'Хватит ли 16 ядер для 60 FPS? Какой этап может помешать?',
+      hint: 'На одном ядре кадр занимает 48 мс. Разделите это число на время выбранной конфигурации. Затем разделите ускорение на число ядер. Для 60 FPS сравните минимальное время на графике с бюджетом кадра.',
+      answers: [
+        ['s4', 'S(4)'], ['e4', 'E(4), доля'], ['s8', 'S(8)'], ['e8', 'E(8), доля'],
+        ['fit', 'Достижимы ли 60 FPS?', yesNo],
+        ['segment', 'Крупнейший этап на 16 ядрах', [['serial', 'Последовательный'], ['parallel', 'Параллельный'], ['overhead', 'Накладные расходы']]]
+      ],
+      verify(a, ctx) {
+        const a4 = frame(4, engineBase), a8 = frame(8, engineBase);
+        return [
+          {ok: [2, 4, 8, 16].every(n => ctx.setting('marked', []).includes(n)), tip: 'Добавьте конфигурации 2, 4, 8 и 16 ядер в сравнение.'},
+          {ok: near(a.s4, a4.speedup) && near(a.s8, a8.speedup), tip: 'Пересчитайте S(4) и S(8) через исходные 48 мс.'},
+          {ok: near(a.e4, a4.efficiency, .012) && near(a.e8, a8.efficiency, .012), tip: 'Введите эффективность как долю и проверьте деление на число ядер.'},
+          {ok: a.fit === 'no' && a.segment === 'overhead', tip: 'Сравните минимум времени с бюджетом и длины сегментов на 16 ядрах.'}
+        ];
+      },
+      mount(ctx) {
+        const cores = ctx.control('cores', 'Ядра', 4, {min: 1, max: 32, range: true});
+        const target = ctx.control('target', 'Цель, FPS', 60, {min: 20, max: 240});
+        const metrics = [['time', 'Время кадра, мс'], ['fps', 'Частота, FPS'], ['speedup', 'Ускорение S(n)'], ['efficiency', 'Эффективность E(n), доля']];
+        const metric = ctx.control('metric', 'График', 'time', metrics);
+        const mark = button('Отметить конфигурацию', () => {
+          const values = ctx.setting('marked', []);
+          ctx.set('marked', values.includes(cores()) ? values.filter(n => n !== cores()) : [...values, cores()]);
+          draw();
+        });
+        ctx.controls.append(mark, button('Очистить сравнение', () => { ctx.set('marked', []); draw(); }),
+          caption('Расчётная модель. Этапы идут последовательно. GPU не ограничивает скорость.'));
+        function draw() {
+          if (!ctx.ready()) return;
+          const point = frame(cores(), engineBase);
+          const targetFps = target();
+          const marked = [...ctx.setting('marked', [])].sort((a, b) => a - b);
+          mark.textContent = marked.includes(cores()) ? 'Снять отметку' : 'Отметить конфигурацию';
+          const rows = marked.map(n => frameRow(frame(n, engineBase)));
+          const headers = ['Ядра', 'Мс', 'FPS', 'S', 'E'];
+          const rule = {time: {value: 1000 / targetFps, label: `${targetFps} FPS`},
+            fps: {value: targetFps, label: `Цель ${targetFps} FPS`}}[metric()];
+          fill(ctx.view, stats(['Время кадра', `${fmt(point.time)} мс`], ['Частота', `${fmt(point.fps)} FPS`],
+            ['Бюджет', `${fmt(1000 / targetFps)} мс`]), gameProfile(point, targetFps),
+            xyPlot({...gameAxes, series: [pointLine('Кадр', n => frame(n, engineBase)[metric()])],
+              yTitle: metrics.find(([key]) => key === metric())[1], marker: cores(), rule}),
+            rows.length ? table(headers, rows, marked.indexOf(cores())) : caption('Отметьте конфигурации, чтобы сравнить их в таблице.'));
+          ctx.record('Отмеченные конфигурации', headers, rows);
+        }
+        ctx.observe(draw);
+      }
+    },
+    {
+      title: 'Предел ускорения',
+      condition: 'Сравните уменьшение s с 8 до 3 мс и уменьшение p с 40 до 20 мс. Выберите более быстрый вариант на 2 и 8 ядрах. Найдите предел для исходной модели без обменов.',
+      formula: '<span class="formula-line">f = s / (s + p)</span><span class="formula-line">S(n) = <span class="frac"><span>1</span><span>f + (1 − f) / n</span></span></span>',
+      prediction: 'Какая оптимизация будет выгоднее на двух ядрах? А на восьми?',
+      hint: 'Доля f считается от времени на одном ядре. При росте n слагаемое (1 − f)/n стремится к нулю. Выигрыш от сокращения p делится между ядрами, а выигрыш от сокращения s сохраняется целиком.',
+      answers: [['f', 'Исходная доля f'], ['limit', 'Предел при исходном f'], ['n2', 'Быстрее на 2 ядрах', optimizationChoices],
+        ['n8', 'Быстрее на 8 ядрах', optimizationChoices], ['zero', 'Предел при f = 0', [['unbounded', 'Ускорение растёт без предела'], ['one', 'Предел равен 1'], ['zero', 'Предел равен 0']]]],
+      explanation: 'Почему предпочтительная оптимизация зависит от числа ядер?',
+      verify(a) {
+        return [
+          {ok: near(a.f, 8 / 48, .007) && near(a.limit, amdahlLimit(8 / 48)), tip: 'Проверьте последовательную долю исходного кадра и её обратную величину.'},
+          {ok: a.n2 === 'parallel' && a.n8 === 'serial', tip: 'Сравните время двух оптимизаций отдельно на 2 и на 8 ядрах.'},
+          {ok: a.zero === 'unbounded', tip: 'Подставьте f = 0 в формулу Амдала и сократите знаменатель.'}
+        ];
+      },
+      mount(ctx) {
+        const cores = ctx.control('cores', 'Ядра', 8, {min: 1, max: 32, range: true});
+        const mode = ctx.control('mode', 'График', 'time', [['time', 'Время кадра'], ['amdahl', 'Закон Амдала']]);
+        const fraction = ctx.control('fraction', 'Доля f в опыте Амдала', 16.6666667, {min: 0, max: 100, suffix: ' %'});
+        const labels = ['Исходный алгоритм', 'Сокращён s', 'Сокращён p', 'Без накладных расходов'];
+        const cases = [engineBase, ...engineOptimizations, [8, 40, 0]];
+        ctx.observe(() => {
+          if (!ctx.ready()) return;
+          const f = fraction() / 100;
+          const headers = ['Модель', 'Мс', 'FPS'];
+          const rows = cases.map((parameters, i) => {
+            const point = frame(cores(), parameters);
+            return [labels[i], fmt(point.time), fmt(point.fps)];
+          });
+          const lines = cases.map((parameters, i) => pointLine(labels[i], n => frame(n, parameters).time,
+            i === 3 ? tones.gray : seriesColors[i], i === 3 ? '5 4' : undefined));
+          fill(ctx.view, mode() === 'time'
+            ? xyPlot({...gameAxes, series: lines, yTitle: 'Время кадра, мс', marker: cores(), rule: {value: 1000 / 60, label: '60 FPS'}})
+            : xyPlot({...gameAxes, yTitle: 'Ускорение', marker: cores(), series: [
+              pointLine('Амдал, выбранная f', n => amdahl(n, f)),
+              pointLine('С обменом при той же f, T(1) = 48 мс', n => frame(n, [48 * f, 48 * (1 - f), .6]).speedup, tones.ochre)
+            ]}),
+          mode() === 'time' ? table(headers, rows) : caption(f === 0
+            ? 'При f = 0 идеальное ускорение равно n и растёт без конечного предела.'
+            : `При f = ${fmt(f, 4)} идеальный предел равен ${fmt(amdahlLimit(f), 4)}.`));
+          ctx.record(`Сравнение на ${cores()} ядрах`, headers, rows, 'cores-' + cores());
+        });
+      }
+    },
+    {
+      title: 'Конфигурация по ограничению',
+      condition: 'Найдите самую быструю конфигурацию и самую экономичную среди достигающих 60 FPS. При равной стоимости выберите меньший T(n). Для экономичного решения рассчитайте S, E и K.',
+      formula: frameFormula + '<span class="formula-line">C = nT(n), ядро·мс</span>'
+        + '<span class="formula-line">K = <span class="frac"><span>h(n − 1)</span><span>s + p/n</span></span></span>',
+      prediction: 'Ожидаете ли вы, что самая быстрая конфигурация окажется и самой экономичной?',
+      hint: 'Сначала исключите точки выше линии бюджета. Затем смотрите на стоимость по оси X. Для K делите накладные расходы только на полезное время s + p/n.',
+      answers: [['fast', 'Самая быстрая, ядра'], ['cheap', 'Экономичная, ядра', [...configCounts, ['none', 'Цель недостижима']]],
+        ['speed', 'S для экономичной'], ['eff', 'E для экономичной, доля'], ['ratio', 'K для экономичной, доля']],
+      explanation: 'Какая конфигурация подходит студии? Почему дополнительные ядра могут увеличить время кадра?',
+      verify(a, ctx) {
+        const {allowed, fastest} = configurations(ctx.variant.engine, 60);
+        const optimum = allowed[0];
+        const chosen = allowed.find(point => point.n === numberOf(a.cheap));
+        return [
+          {ok: fastest.some(point => point.n === numberOf(a.fast) && near(point.time, fastest[0].time, modelEpsilon)),
+            tip: 'Для самой быстрой конфигурации нужна минимальная координата по оси времени.'},
+          {ok: optimum ? chosen && near(chosen.cost, optimum.cost, modelEpsilon) && near(chosen.time, optimum.time, modelEpsilon) : a.cheap === 'none',
+            tip: 'Используйте условия вашего варианта при 60 FPS. Среди допустимых точек сравните стоимость, затем время.'},
+          {ok: !optimum || chosen && near(a.speed, chosen.speedup) && near(a.eff, chosen.efficiency, .012) && near(a.ratio, chosen.ratio, .012),
+            tip: 'Проверьте S, E и K для выбранной допустимой точки. В знаменателе K только полезная работа.'}
+        ];
+      },
+      mount(ctx) {
+        const [serial, parallel, overhead] = ctx.variant.engine;
+        const s = ctx.control('s', 's, мс', serial, {min: 0.1, max: 80});
+        const p = ctx.control('p', 'p, мс', parallel, {min: 0, max: 200});
+        const h = ctx.control('h', 'h, мс на ядро', overhead, {min: 0, max: 10});
+        const limit = ctx.control('target', 'Цель опыта, FPS', 60, {min: 10, max: 240});
+        const cores = ctx.control('cores', 'Сравниваемая точка, ядер', 6, configCounts);
+        ctx.controls.append(caption(`Проверка по варианту ${ctx.variant.game}: s = ${fmt(serial)}; p = ${fmt(parallel)}; h = ${fmt(overhead)}. Цель проверки 60 FPS.`),
+          button('Вернуть параметры варианта', () => {
+            ctx.resetControls({s: serial, p: parallel, h: overhead, target: 60});
+          }));
+        ctx.observe(() => {
+          if (!ctx.ready()) return;
+          const target = limit();
+          const {points, allowed} = configurations([s(), p(), h()], target);
+          const selected = points.find(point => point.n === cores());
+          const lines = [{name: 'В бюджете', color: tones.green, data: []}, {name: 'Выше бюджета', color: tones.gray, data: []}];
+          for (const point of points) lines[Number(point.time > 1000 / target + modelEpsilon)].data.push({x: point.cost, y: point.time, label: String(point.n)});
+          const headers = ['Ядра', 'Мс', 'FPS', 'Ядро·мс'];
+          const rows = points.map(point => [point.n, fmt(point.time), fmt(point.fps), fmt(point.cost)]);
+          fill(ctx.view, xyPlot({series: lines, scatter: true, xMin: 0, marker: selected.cost,
+            xTitle: 'Стоимость, ядро·мс', yTitle: 'Время кадра, мс', rule: {value: 1000 / target, label: `${target} FPS`}}),
+          allowed.length ? caption(`В бюджете ${allowed.length} из ${points.length} конфигураций. Числа рядом с точками обозначают ядра.`)
+            : status('Ни одна конфигурация не укладывается в бюджет. Уменьшите s, p или h и сравните с исходным вариантом.'),
+          table(headers, rows, points.indexOf(selected)));
+          ctx.record(`Стоимость и время · s=${fmt(s())}, p=${fmt(p())}, h=${fmt(h())}, цель ${target} FPS`, headers, rows,
+            `config-${s()}-${p()}-${h()}-${target}`);
+        });
+      }
+    },
+    {
+      title: 'Масштабирование игрового мира',
+      condition: 'Найдите минимальное число ядер для 2000 объектов при 60 FPS и проверьте цель 120 FPS. Рассчитайте масштабированное ускорение для n = 8 и a = 0,18.',
+      formula: '<span class="formula-line">T(n, m) = 3 + 0,025m / n + 0,4(n − 1), мс</span>'
+        + '<span class="formula-line">S<sub>G</sub> = n − (n − 1)a</span>',
+      prediction: 'Сколько ядер может потребоваться для 2000 объектов? Достаточно ли увеличивать число ядер?',
+      hint: 'Вместимость показывает число объектов, на которые остаётся время после последовательной работы и обмена. При 120 FPS просмотрите весь график, включая его максимум.',
+      answers: [['min', 'Минимум ядер при 60 FPS'], ['possible', '2000 объектов при 120 FPS?', yesNo], ['gust', 'Sɢ при n = 8, a = 0,18']],
+      explanation: 'Рекомендация студии. Подкрепите выбор числа ядер, оптимизации и цели численными результатами.',
+      verify(a) {
+        return [
+          {ok: numberOf(a.min) === coreCounts.find(n => world(n, 60, 2000).fits), tip: 'Проверьте первое число ядер, при котором вместимость достигает 2000.'},
+          {ok: a.possible === (coreCounts.some(n => world(n, 120, 2000).fits) ? 'yes' : 'no'), tip: 'Сравните 2000 с максимумом вместимости при 120 FPS.'},
+          {ok: near(a.gust, gustafson(8, .18)), tip: 'Подставьте в формулу Густавсона–Барсиса a = 0,18 и n = 8.'}
+        ];
+      },
+      mount(ctx) {
+        const target = ctx.control('target', 'Цель, FPS', 60, [60, 120]);
+        const cores = ctx.control('cores', 'Ядра', 8, {min: 1, max: 32, range: true});
+        const objects = ctx.control('objects', 'Количество объектов', 2000, {min: 0, max: 6000, integer: true});
+        const fraction = ctx.control('a', 'Доля a на n ядрах, %', 18, {min: 0, max: 100});
+        const line = caption('a — последовательная доля уже масштабированной задачи на параллельной системе. Объём параллельной работы растёт при неизменном времени.');
+        ctx.controls.append(line);
+        ctx.observe(() => {
+          if (!ctx.ready()) return;
+          const sample = world(cores(), target(), objects());
+          const displayed = sample.baselineFits ? Math.min(sample.capacity, objects()) : 0;
+          const dots = node('div', {class: 'dots', 'aria-hidden': 'true'});
+          for (let i = 0; i < Math.min(60, Math.ceil(objects() / 100)); i++) {
+            const dot = node('i', {class: 'dot'});
+            const amount = Math.max(0, Math.min(1, (displayed - i * 100) / 100));
+            dot.style.background = `linear-gradient(90deg, ${tones.green} ${amount * 100}%, #dfebe2 ${amount * 100}%)`;
+            dots.append(dot);
+          }
+          const headers = ['Объекты', 'Вместимость', 'Мс', 'В бюджете', 'S Густавсона'];
+          const row = [objects(), sample.capacity, fmt(sample.time), sample.fits ? 'Да' : 'Нет', fmt(gustafson(cores(), fraction() / 100))];
+          fill(ctx.view, stats(['Максимум объектов', fmt(sample.capacity, 0)], ['Время кадра', `${fmt(sample.time)} мс`],
+            ['S Густавсона', row[4]]),
+          caption(`В бюджет помещается ${fmt(displayed, 0)} из ${fmt(objects(), 0)} объектов. Каждая ячейка обозначает до 100 объектов.`), dots,
+          sample.baselineFits ? null : status('Даже пустой кадр превышает бюджет из-за последовательной работы и обмена.'),
+          xyPlot({...gameAxes, series: [pointLine('Вместимость', n => world(n, target()).capacity)], yTitle: 'Максимум объектов', marker: cores()}));
+          ctx.record(`Мир · ${cores()} ядер, ${target()} FPS`, headers, [row], `world-${cores()}-${target()}`);
+        });
+      }
+    },
+    {
+      title: 'Сверхлинейное ускорение', additional: true,
+      condition: 'Два измерения одной задачи дали 48 мс на одном ядре и 9 мс на четырёх. Найдите S и E. Сравните с идеальной границей S = n.',
+      formula: frameMetrics,
+      prediction: 'Как вы определите, что ускорение сверхлинейное?',
+      hint: 'При линейном ускорении время на четырёх ядрах было бы 48 / 4. Сравните это время с 9 мс.',
+      answers: [['s', 'Ускорение S'], ['e', 'Эффективность E, доля']],
+      explanation: 'Как изменение поведения кэша может дать такой результат в реальной программе?',
+      verify(a) {
+        return [{ok: near(a.s, 48 / 9) && near(a.e, 48 / 9 / 4), tip: 'Разделите 48 на 9, затем найдите отношение к четырём ядрам.'}];
+      },
+      mount(ctx) {
+        const measured = ctx.control('measured', 'Время на 4 ядрах, мс', 9, {min: 1, max: 70});
+        ctx.observe(() => {
+          if (!ctx.ready()) return;
+          fill(ctx.view, table(['Режим', 'Время, мс'], [['Одно ядро', 48], ['Четыре ядра, пример измерения', fmt(measured())],
+            ['Четыре ядра, линейная граница', 12]]),
+          caption('Если рабочие блоки помещаются в кэши отдельных ядер, сокращается число медленных обращений к памяти. В формуле Амдала стоимость работы фиксирована.'));
+        });
+      }
+    }
+  ]
+};
+
+// src/farm.mjs
+
+const palettes = {
+  magma: ['#141221', '#44235d', '#a33269', '#ed7958', '#f9d984'],
+  viridis: ['#201436', '#334d83', '#25877f', '#72b15b', '#eade59'],
+  ocean: ['#0f1b28', '#16495d', '#167b8d', '#6bb5af', '#d2ebe1'],
+  graphite: ['#151923', '#39404d', '#636e7b', '#a8b1b8', '#f1f3eb']
+};
+const paletteOptions = [['magma', 'Магма'], ['viridis', 'Виридис'], ['ocean', 'Океан'], ['graphite', 'Графит']];
+const workerOptions = [0, 1, 2, 4, 8].map(n => [n, n ? `Пул × ${n}` : 'Последовательно']);
+const tileOptions = [40, 80, 160];
+const strategyOptions = [['static', 'Статическая'], ['dynamic', 'Динамическая'], ['heavy', 'Тяжёлые сначала']];
+const renderMemory = new Map();
+
+function rgb(hex) {
+  return [1, 3, 5].map(start => parseInt(hex.slice(start, start + 2), 16));
+}
+function interpolate(colors, ratio) {
+  const x = Math.max(0, Math.min(1, ratio)) * (colors.length - 1);
+  const index = Math.min(colors.length - 2, Math.floor(x));
+  const mix = x - index;
+  return colors[index].map((value, channel) => Math.round(value + (colors[index + 1][channel] - value) * mix));
+}
+function colorTable(palette, limit) {
+  const colors = palettes[palette].map(rgb);
+  return Array.from({length: limit + 1}, (_, n) => n === limit
+    ? [14, 17, 24] : interpolate(colors, Math.log(n + 1) / Math.log(limit + 1)));
+}
+function paintTile(canvas, tile, pixels, colors) {
+  const context = canvas.getContext('2d');
+  const data = context.createImageData(tile.w, tile.h);
+  for (let y = 0; y < tile.h; y++) {
+    for (let x = 0; x < tile.w; x++) {
+      const color = colors[pixels[y * tile.w + x]];
+      const index = ((tile.h - y - 1) * tile.w + x) * 4;
+      data.data[index] = color[0];
+      data.data[index + 1] = color[1];
+      data.data[index + 2] = color[2];
+      data.data[index + 3] = 255;
+    }
+  }
+  context.putImageData(data, tile.x, canvas.height - tile.y - tile.h);
+}
+function makeViewport() {
+  const canvas = node('canvas', {role: 'img', 'aria-label': 'Вычисленное изображение множества Мандельброта'});
+  const grid = node('canvas', {'aria-hidden': 'true'});
+  const viewport = node('div', {class: 'viewport'}, canvas, grid);
+  let tiles = [], phases = [], raf = 0;
+  let colors;
+  function paintGrid() {
+    raf = 0;
+    const context = grid.getContext('2d');
+    context.clearRect(0, 0, grid.width, grid.height);
+    for (const tile of tiles) {
+      const y = grid.height - tile.y - tile.h;
+      if (phases[tile.id] === 'working') {
+        context.fillStyle = '#d6a53f56';
+        context.fillRect(tile.x, y, tile.w, tile.h);
+      }
+      context.strokeStyle = phases[tile.id] === 'finished' ? '#ccf0de99' : '#f5e1b599';
+      context.strokeRect(tile.x + .5, y + .5, tile.w - 1, tile.h - 1);
+    }
+  }
+  function queueGrid() {
+    if (!grid.hidden && !raf) raf = requestAnimationFrame(paintGrid);
+  }
+  return {
+    viewport, canvas,
+    init(settings) {
+      tiles = makeTiles(settings.width, settings.height, settings.tile);
+      phases = Array(tiles.length).fill('pending');
+      canvas.width = grid.width = settings.width;
+      canvas.height = grid.height = settings.height;
+      colors = colorTable(settings.palette, settings.limit);
+      queueGrid();
+    },
+    setGrid(visible) { grid.hidden = !visible; queueGrid(); },
+    update({tile, pixels}) {
+      phases[tile.id] = pixels ? 'finished' : 'working';
+      if (pixels) paintTile(canvas, tile, pixels, colors);
+      queueGrid();
+    },
+    restore(image) {
+      paintTile(canvas, {x: 0, y: 0, w: canvas.width, h: canvas.height}, image, colors);
+      phases.fill('finished');
+      queueGrid();
+    }
+  };
+}
+function png(canvas, name, onComplete, onError) {
+  canvas.toBlob(blob => {
+    if (!blob) { onError(); return; }
+    download(name, blob, 'image/png');
+    onComplete();
+  }, 'image/png');
+}
+function renderSettings(ctx, defaults, {showGrid = false, dimensions = true, appearance = true, workers = true} = {}) {
+  const width = dimensions ? ctx.control('width', 'Ширина, пикс.', defaults.width, {min: 80, max: 1200, integer: true}) : () => defaults.width;
+  const height = dimensions ? ctx.control('height', 'Высота, пикс.', defaults.height, {min: 80, max: 1000, integer: true}) : () => defaults.height;
+  const limit = dimensions ? ctx.control('limit', 'Итерации', defaults.limit, {min: 10, max: 220, integer: true}) : () => defaults.limit;
+  const tile = ctx.control('tile', 'Сторона тайла, пикс.', defaults.tile, tileOptions);
+  const count = workers ? ctx.control('workers', 'Способ вычисления', defaults.workers, workerOptions) : () => 0;
+  const palette = appearance ? ctx.control('palette', 'Палитра', defaults.palette, paletteOptions) : () => 'magma';
+  const grid = showGrid ? ctx.control('grid', 'Показать сетку тайлов', defaults.grid, {check: true}) : () => false;
+  return () => ({width: width(), height: height(), limit: limit(), tile: tile(), workers: count(), palette: palette(), grid: grid()});
+}
+function imageKey(settings) { return `${settings.width}×${settings.height}/${settings.limit}`; }
+
+function jobControl(ctx, label, work, except = []) {
+  const progress = node('progress', {max: 1, value: 0, 'aria-label': 'Ход вычисления'});
+  const feedback = node('p', {class: 'caption', role: 'status'});
+  const stop = button('Отменить', () => controller?.abort());
+  let controller;
+  let progressFrame = 0;
+  let pendingText;
+  let pendingValue;
+  const start = button(label, async () => {
+    if (controller || !ctx.ready() || !ctx.validateControls()) return;
+    controller = new AbortController();
+    const cancel = () => controller?.abort();
+    ctx.signal.addEventListener('abort', cancel, {once: true});
+    stop.disabled = false;
+    start.disabled = true;
+    ctx.lockControls(true, [stop, ...except]);
+    update('Подготовка', 0);
+    try {
+      await work(controller.signal, update);
+    } catch (error) {
+      update(error.name === 'AbortError' ? 'Вычисление отменено. Можно запустить снова.' : error.message, 0, error.name !== 'AbortError');
+    } finally {
+      controller = undefined;
+      ctx.signal.removeEventListener('abort', cancel);
+      ctx.lockControls(false);
+      start.disabled = false;
+      stop.disabled = true;
+    }
+  }, 'primary');
+  function update(text, value, error = false) {
+    pendingText = text;
+    pendingValue = value;
+    feedback.classList.toggle('error-text', error);
+    if (!progressFrame) {
+      progressFrame = requestAnimationFrame(() => {
+        progressFrame = 0;
+        if (feedback.textContent !== pendingText) feedback.textContent = pendingText;
+        progress.value = pendingValue;
+      });
+    }
+  }
+  stop.disabled = true;
+  ctx.controls.append(start, stop);
+  return {progress, feedback, update};
+}
+function mountImage(ctx, project) {
+  const [width, height, limit] = project ? ctx.variant.image : [imageBase.width, imageBase.height, imageBase.limit];
+  const settings = renderSettings(ctx, {...imageBase, width, height, limit}, {showGrid: true});
+  const viewer = makeViewport();
+  const badge = node('div');
+  let result = renderMemory.get(ctx.memoryKey);
+  const exportImage = button('Скачать PNG', () => {
+    if (!result) return;
+    png(viewer.canvas, `mandelbrot-${result.options.width}x${result.options.height}.png`, () => {
+      if (project) ctx.evidence('exported', result.signature);
+      renderJob.update('Изображение сохранено в PNG без сетки.', 1);
+    }, () => renderJob.update('Браузер не смог создать PNG.', 0, true));
+  });
+  exportImage.disabled = !result;
+  const renderJob = jobControl(ctx, project ? 'Построить и сверить' : 'Построить изображение', async (signal, showProgress) => {
+    const options = {...settings()};
+    const previous = result;
+    result = undefined;
+    exportImage.disabled = true;
+    renderMemory.delete(ctx.memoryKey);
+    resetViewport(options);
+    fill(badge, caption('Сетка показывает блоки текущего запуска. Янтарным отмечены тайлы в работе.'));
+    let measured;
+    let used = options.workers;
+    let workerUnavailable = false;
+    const updateTile = event => {
+      viewer.update(event);
+      showProgress(`Тайлы: ${event.complete} из ${event.total}`, (.72 + Number(!project) * .28) * event.complete / event.total);
+    };
+    try {
+      measured = await renderPixels(options, used, signal, updateTile);
+    } catch (error) {
+      if (error.name === 'AbortError' || !used) throw error;
+      workerUnavailable = true;
+      used = 0;
+      resetViewport(options);
+      measured = await renderPixels(options, 0, signal, updateTile);
+    }
+    let comparison;
+    if (project) {
+      // A one-pass oracle with a different tiling also tests stitching in sequential-only browsers.
+      const oracleOptions = {...options, tile: options.tile === 80 ? 160 : 80};
+      const reference = await renderPixels(oracleOptions, 0, signal, ({complete, total}) =>
+        showProgress('Независимый последовательный эталон', .72 + .28 * complete / total));
+      comparison = equalPixels(measured.image, reference.image);
+      if (!comparison) throw new Error('Массив итераций отличается от эталона.');
+    } else if (previous && imageKey(previous.options) === imageKey(options)) {
+      comparison = equalPixels(measured.image, previous.image);
+    }
+    const signature = [imageKey(options), options.tile, used, options.palette].join('/');
+    result = {...measured, options, used, signature, comparison, workerUnavailable};
+    renderMemory.set(ctx.memoryKey, result);
+    exportImage.disabled = false;
+    showSummary(result);
+    const headers = ['Изображение', 'Тайл', 'Режим', 'Палитра', 'Тайлы', 'Массивы равны'];
+    const row = [imageKey(options), options.tile, used ? `${used} работников` : 'Последовательно',
+      paletteOptions.find(([key]) => key === options.palette)[1], measured.tiles.length, comparison === undefined ? '—' : comparison ? 'Да' : 'Нет'];
+    ctx.record('Построение изображения', headers, [row], signature);
+    ctx.evidence(project ? 'project' : `image-${imageKey(options)}-${options.tile}`,
+      {width: options.width, height: options.height, limit: options.limit, count: measured.tiles.length, comparison, signature});
+    showProgress(workerUnavailable ? 'Web Workers недоступны. Изображение вычислено последовательно.'
+      : project ? 'Целочисленные массивы полностью совпадают.' : 'Все тайлы собраны.', 1);
+  }, [exportImage]);
+  function resetViewport(options) {
+    viewer.init(options);
+    viewer.setGrid(settings().grid);
+  }
+  function showSummary(output) {
+    fill(badge, stats(['Тайлов', String(output.tiles.length)], ['Разрешение', `${output.options.width}×${output.options.height}`],
+      ['Сверка массивов', output.comparison === undefined ? '—' : output.comparison ? 'Совпали' : 'Различаются']),
+    output.workerUnavailable ? caption('Использовался последовательный режим.') : null);
+  }
+  ctx.controls.append(exportImage);
+  let mounted = false;
+  ctx.observe(() => {
+    if (!ctx.ready()) return;
+    if (!mounted) {
+      mounted = true;
+      resetViewport(result?.options ?? settings());
+      if (result) { viewer.restore(result.image); showSummary(result); }
+      fill(ctx.view, viewer.viewport, renderJob.progress, renderJob.feedback, badge);
+    }
+    viewer.setGrid(settings().grid);
+  });
+}
+function benchHeaders() { return ['Режим', 'Запуски, с', 'Медиана, с', 'S', 'E']; }
+function benchRows(rows) {
+  return rows.map(({count, time, speedup, efficiency, samples}) => [count ? `Пул × ${count}` : 'Последовательно',
+    samples.map(value => fmt(value, 4)).join(' / '), fmt(time, 4), fmt(speedup, 3), pct(efficiency)]);
+}
+function farmJobs(result) {
+  return result.work.map((updates, id) => ({id, duration: updates / 100000}));
+}
+function heatMap(result, width, height) {
+  const scale = 520 / width;
+  const svg = vector('svg', {viewBox: `0 0 520 ${height * scale}`, role: 'img', 'aria-label': 'Фактические обновления z по тайлам'});
+  const max = Math.max(...result.work);
+  const gradient = ['#e1ece4', '#98c4af', '#397e69', '#153c35'].map(rgb);
+  for (const tile of result.tiles) {
+    const updates = result.work[tile.id];
+    const rect = vector('rect', {x: tile.x * scale, y: (height - tile.y - tile.h) * scale, width: tile.w * scale,
+      height: tile.h * scale, fill: `rgb(${interpolate(gradient, updates / max).join(',')})`, stroke: '#fafcfb', 'stroke-width': '.75'});
+    rect.append(vector('title', {}, `Тайл ${tile.id}: ${fmt(updates, 0)} обновлений`));
+    svg.append(rect);
+  }
+  return node('div', {class: 'stack'}, figure(svg, 'Тепловая карта. Насыщенность показывает число обновлений z.'),
+    legend([[`Минимум ${fmt(Math.min(...result.work), 0)}`, '#e1ece4'], [`Максимум ${fmt(max, 0)}`, '#153c35']]));
+}
+function savedCanvas(result, saved, settings) {
+  const {width, height, limit, palette} = settings;
+  const canvas = node('canvas', {width, height, role: 'img', 'aria-label': `Снимок на момент сбоя. Сохранено ${saved.size} тайлов.`});
+  const context = canvas.getContext('2d');
+  context.fillStyle = '#e5ece7';
+  context.fillRect(0, 0, width, height);
+  const colors = colorTable(palette, limit);
+  for (const tile of result.tiles) {
+    if (!saved.has(tile.id)) continue;
+    const pixels = new Uint16Array(tile.w * tile.h);
+    for (let y = 0; y < tile.h; y++) {
+      const offset = (tile.y + y) * width + tile.x;
+      pixels.set(result.image.subarray(offset, offset + tile.w), y * tile.w);
+    }
+    paintTile(canvas, tile, pixels, colors);
+  }
+  return node('div', {class: 'viewport'}, canvas);
+}
+
+const theme5 = {
+  id: 5, title: 'Рендер-ферма и процедурная графика', description: 'Фрактал, реальные замеры и восстановление после сбоя.',
+  tasks: [
+    {
+      title: 'Построение изображения по тайлам',
+      condition: 'Постройте фрактал 640 × 480 с лимитом 80 итераций. Сравните разбиение на тайлы 40 и 160 пикселей. Сохраните PNG с выбранной палитрой.',
+      formula: '<span class="formula-line">z<sub>0</sub> = 0</span><span class="formula-line">z<sub>k+1</sub> = z<sub>k</sub><sup>2</sup> + c</span>'
+        + '<span class="formula-line">Остановка при |z| &gt; 2 или по лимиту</span>',
+      prediction: 'Поменяются ли изображение и число блоков, если увеличить размер тайла?',
+      hint: 'Посчитайте, сколько блоков занимает каждая ось. При неполном делении нужен крайний блок. Координата c зависит от позиции пикселя во всём изображении.',
+      answers: [['small', 'Тайлов 40 × 40'], ['large', 'Тайлов 160 × 160'],
+        ['change', 'Изменится ли массив итераций?', [['no', 'Нет'], ['yes', 'Да']]]],
+      explanation: 'Почему при другой разбивке итоговые значения в пикселях совпадают?',
+      verify(a, ctx) {
+        const small = ctx.getEvidence('image-640×480/80-40');
+        const large = ctx.getEvidence('image-640×480/80-160');
+        return [
+          {ok: small && large, tip: 'Постройте изображение с исходными разрешением и лимитом для обоих размеров тайла.'},
+          {ok: numberOf(a.small) === makeTiles(640, 480, 40).length && numberOf(a.large) === makeTiles(640, 480, 160).length
+            && a.change === 'no', tip: 'Проверьте число строк и столбцов блоков. Сопоставьте массивы после двух запусков.'}
+        ];
+      },
+      mount: ctx => mountImage(ctx, false)
+    },
+    {
+      title: 'Реальное измерение скорости',
+      condition: 'Измерьте время для тайлов 80 и 160 при неизменных разрешении и лимите. Для одной серии вычислите S и E пула из четырёх работников.',
+      formula: '<span class="formula-line">S = t<sub>посл</sub> / t<sub>пул</sub></span><span class="formula-line">E = S / n</span>',
+      prediction: 'При каком количестве работников вы ожидаете минимальное время? Почему?',
+      hint: 'Используйте медиану последовательного режима и медиану пула × 4 из одной серии. Если пул медленнее, ускорение будет меньше единицы.',
+      answers: [['series', 'Серия для расчёта, тайл', [80, 160]], ['s4', 'S пула × 4'], ['e4', 'E пула × 4, доля']],
+      explanation: 'Укажите самый быстрый режим и возможные причины результата. Почему важно сравнивать массивы итераций?',
+      verify(a, ctx) {
+        const b80 = ctx.getEvidence('bench-80');
+        const b160 = ctx.getEvidence('bench-160');
+        const rows = ctx.getEvidence(`bench-${numberOf(a.series)}`);
+        const sameSettings = b80 && b160 && b80.key === b160.key;
+        const row = rows?.rows?.find(item => item.count === 4);
+        const unavailable = sameSettings && b80.unavailable && b160.unavailable;
+        return [
+          {ok: sameSettings, tip: 'Выполните серии с тайлами 80 и 160 при одинаковом разрешении и лимите.'},
+          {ok: unavailable || row && near(a.s4, row.speedup, .035) && near(a.e4, row.efficiency, .012),
+            tip: 'Выберите одну из двух серий и пересчитайте S и E по медианам. Заполните обе величины.'}
+        ];
+      },
+      mount(ctx) {
+        const settings = renderSettings(ctx, imageBase, {appearance: false, workers: false});
+        const data = node('div', {class: 'stack'});
+        function showRows(rows) {
+          if (!rows.length) { data.replaceChildren(); return; }
+          const modes = rows.map(row => ({x: row.count, y: row.time, label: row.count ? String(row.count) : 'Посл.'}));
+          data.replaceChildren(table(benchHeaders(), benchRows(rows)), xyPlot({series: [{name: 'Медиана', data: modes}], scatter: true,
+            xTicks: modes.map(row => row.x), xTitle: 'Число работников пула · 0 = последовательно', yTitle: 'Реальное время, с'}));
+        }
+        const job = jobControl(ctx, 'Измерить серию', async (signal, update) => {
+          const options = settings();
+          const rows = [];
+          data.replaceChildren();
+          let unavailable = false;
+          try {
+            await benchmarkPixels(options, signal, update, row => {
+              rows.push(row);
+              showRows(rows);
+            });
+          } catch (error) {
+            if (error.name === 'AbortError' || !error.message.includes('Web Workers')) throw error;
+            unavailable = true;
+          }
+          if (signal.aborted) return;
+          const key = imageKey(options);
+          ctx.evidence(`bench-${options.tile}`, {key, rows, unavailable});
+          ctx.record(`Замеры · ${key}, тайл ${options.tile}`, benchHeaders(), benchRows(rows), `bench-${key}-${options.tile}`);
+          update(unavailable ? 'Web Workers недоступны. Показаны результаты законченных запусков, для недоступных режимов замеров нет.'
+            : '15 запусков завершены. Массив итераций каждого запуска совпал с последовательным эталоном.', 1);
+        });
+        ctx.controls.append(caption('Замер включает создание пула, передачу заданий, вычисление и сборку. Сверка и раскраска идут вне измеряемого интервала.'));
+        ctx.observe(() => {
+          if (!ctx.ready()) return;
+          if (!job.progress.isConnected) fill(ctx.view, job.progress, job.feedback, data);
+          const options = settings();
+          const previous = ctx.getEvidence(`bench-${options.tile}`);
+          showRows(previous?.key === imageKey(options) ? previous.rows : []);
+        });
+      }
+    },
+    {
+      title: 'Балансировка рендер-фермы',
+      condition: 'Сравните три стратегии на 4 и 8 узлах при цене выдачи 0,03. Для цены 0,3 исследуйте тайлы 40 и 160. Для ответа используйте опыт на 4 узлах с тайлом 80 и ценой 0,03.',
+      formula: '<span class="formula-line">Длительность тайла = обновления z / 100 000 + цена выдачи</span>',
+      prediction: 'Какая стратегия лучше справится с соседними тяжёлыми тайлами? Когда мелкие тайлы станут невыгодны?',
+      hint: 'Сравните самый поздний момент завершения среди дорожек. Мелкие блоки распределяются гибче, но за каждый блок отдельно платится цена выдачи.',
+      answers: [['best', 'Лучшая стратегия в заданном опыте', strategyOptions], ['time', 'Её время, усл. ед.']],
+      explanation: 'Сравните результаты на 4 и 8 узлах. Как цена выдачи меняет предпочтительный размер тайла?',
+      verify(a, ctx) {
+        const wanted = ['farm-4-80-0.03', 'farm-8-80-0.03', 'farm-4-40-0.3', 'farm-4-160-0.3'];
+        const reference = ctx.getEvidence(wanted[0]);
+        return [
+          {ok: wanted.every(key => ctx.getEvidence(key)), tip: 'Выполните 80 / 0,03 на 4 и 8 узлах, а также 40 / 0,3 и 160 / 0,3 на 4 узлах.'},
+          {ok: reference && reference[a.best] !== undefined && near(reference[a.best], Math.min(...Object.values(reference)), modelEpsilon)
+            && near(a.time, reference[a.best], .045), tip: 'Из таблицы опыта 4 / 80 / 0,03 возьмите наименьшее условное время и его стратегию.'}
+        ];
+      },
+      mount(ctx) {
+        const tile = ctx.control('tile', 'Сторона тайла, пикс.', 80, tileOptions);
+        const workers = ctx.control('nodes', 'Узлы', 4, [4, 8]);
+        const fee = ctx.control('fee', 'Цена выдачи, усл. ед.', .03, [[.03, '0,03'], [.3, '0,3']]);
+        const activeStrategy = ctx.control('strategy', 'Дорожки для стратегии', 'dynamic', strategyOptions);
+        let last;
+        const output = node('div', {class: 'stack'});
+        const renderJob = jobControl(ctx, 'Рассчитать расписания', async (signal, update) => {
+          const options = {...imageBase, tile: tile()};
+          const n = workers(), cost = fee();
+          const sample = last?.tile === options.tile ? last.sample : await renderPixels(options, 0, signal, ({complete, total}) =>
+            update(`Считаем обновления z: ${complete} из ${total} тайлов`, complete / total));
+          const simulations = strategyOptions.map(([kind, label]) => ({kind, label, plan: scheduleJobs(farmJobs(sample), n, kind, cost)}));
+          last = {sample, tile: options.tile, n, cost, simulations};
+          draw();
+          const summary = Object.fromEntries(simulations.map(({kind, plan}) => [kind, plan.time]));
+          ctx.evidence(`farm-${n}-${options.tile}-${cost}`, summary);
+          ctx.record(`Ферма · ${n} узлов, тайл ${options.tile}, выдача ${fmt(cost)}`, farmHeaders(), farmRows(simulations), `farm-${n}-${options.tile}-${cost}`);
+          update('Три расписания рассчитаны.', 1);
+        });
+        function farmHeaders() { return ['Стратегия', 'Время, усл. ед.', 'Сумма простоев', 'Полезная загрузка']; }
+        function farmRows(simulations) {
+          return simulations.map(({label, plan}) => [label, fmt(plan.time), fmt(plan.idle.reduce((sum, value) => sum + value, 0)), pct(plan.useful)]);
+        }
+        function draw() {
+          if (!ctx.ready()) return;
+          if (!renderJob.progress.isConnected) fill(ctx.view, renderJob.progress, renderJob.feedback, output);
+          if (!last || last.tile !== tile() || last.n !== workers() || last.cost !== fee()) {
+            fill(output, caption('Запустите расчёт, чтобы получить карту нагрузки и три расписания.'));
+            return;
+          }
+          const plan = last.simulations.find(item => item.kind === activeStrategy()).plan;
+          fill(output, table(farmHeaders(), farmRows(last.simulations)),
+            timelineView(plan.lanes, plan.time, {job: 'Тайл', signal: ctx.signal}),
+            caption(`Простой каждого узла, усл. ед.: ${plan.idle.map(value => fmt(value)).join(' · ')}.`),
+            heatMap(last.sample, imageBase.width, imageBase.height));
+        }
+        ctx.observe(draw);
+      }
+    },
+    {
+      title: 'Отказ узла',
+      condition: 'Сравните сбои на 20 % и 80 % исходного времени. Найдите количество сохранённых тайлов и экономию относительно полного перезапуска на оставшихся узлах.',
+      formula: '<span class="formula-line">Полное время = момент отказа + время на оставшихся узлах</span>',
+      prediction: 'При каком сбое сохранение готовых тайлов сэкономит больше времени?',
+      hint: 'Сохранённым считается тайл, который успел завершиться к моменту сбоя. Для экономии вычтите время с сохранением из времени полного перезапуска.',
+      answers: [['saved20', 'Сохранено при 20 %, тайлы'], ['gain20', 'Экономия при 20 %, усл. ед.'],
+        ['saved80', 'Сохранено при 80 %, тайлы'], ['gain80', 'Экономия при 80 %, усл. ед.']],
+      explanation: 'Почему сохранённые тайлы при восстановлении учитываются ровно один раз?',
+      verify(a, ctx) {
+        return [20, 80].map(percent => {
+          const observed = ctx.getEvidence(`failure-${percent}`);
+          return {ok: observed && numberOf(a[`saved${percent}`]) === observed.saved
+            && near(a[`gain${percent}`], observed.gain, .045),
+          tip: `Запустите опыт с отказом на ${percent} % и сравните два полных времени в условных единицах.`};
+        });
+      },
+      mount(ctx) {
+        const percent = ctx.control('percent', 'Момент сбоя, %', 20, [20, 80]);
+        const workers = ctx.control('nodes', 'Узлы до сбоя', 4, [4, 8]);
+        ctx.controls.append(caption('Модель прерывает незавершённые работы на всех узлах. На реальной ферме исправные узлы могут продолжать работу.'));
+        let reference;
+        const output = node('div', {class: 'stack'});
+        const job = jobControl(ctx, 'Смоделировать отказ', async (signal, update) => {
+          const at = percent(), n = workers();
+          reference ??= await renderPixels(imageBase, 0, signal, ({complete, total}) =>
+            update(`Считаем тайлы: ${complete} из ${total}`, complete / total));
+          const model = recoverJobs(farmJobs(reference), n, at / 100);
+          const gain = model.restartTime - model.time;
+          const timeLanes = model.lanes.map(lane => lane.map(tile => ({
+            ...tile, color: tile.start < model.failure ? tones.green : tones.blue
+          })));
+          const heads = ['Сценарий', 'Полное время, усл. ед.'];
+          const rows = [['Без сбоя', fmt(model.initial.time)], ['С сохранением', fmt(model.time)], ['Полный перезапуск', fmt(model.restartTime)]];
+          fill(output, stats(['Момент сбоя', fmt(model.failure)], ['Сохранено', String(model.completed.size)],
+            ['Прервано', String(model.interrupted.size)], ['К перерасчёту', String(model.remaining.length)]),
+          table(heads, rows),
+          timelineView(timeLanes, model.time, {failure: model.failure, job: 'Тайл', signal: ctx.signal}),
+          legend([['Прервано', tones.red], ['Сохранено до сбоя', tones.green], ['Вычислено после сбоя', tones.blue]]),
+          savedCanvas(reference, model.completed, imageBase), caption(`Снимок в момент отказа узла ${n}. Пустые области нужно вычислить.`));
+          ctx.record(`Отказ на ${at} % · ${n} узлов`, heads,
+            [...rows, ['Сохранено, тайлы', model.completed.size], ['Прервано, тайлы', model.interrupted.size], ['К перерасчёту, тайлы', model.remaining.length]],
+            `failure-${at}-${n}`);
+          ctx.evidence(`failure-${at}`, {saved: model.completed.size, gain, nodes: n});
+          update(`Опыт завершён. Работа перераспределена по ${n - 1} оставшимся узлам.`, 1);
+        });
+        ctx.observe(() => {
+          if (!ctx.ready()) return;
+          if (!job.progress.isConnected) fill(ctx.view, job.progress, job.feedback, output);
+          fill(output, caption('Запустите модель, чтобы сравнить способы восстановления.'));
+        });
+      }
+    },
+    {
+      title: 'Итоговое изображение',
+      condition: ctx => {
+        const [width, height, limit] = ctx.variant.image;
+        return `Вариант ${ctx.variant.render}: постройте изображение ${width} × ${height} с лимитом ${limit} итераций. Выберите тайл и число работников по опытам, сверьте массивы и сохраните PNG.`;
+      },
+      prediction: 'Какой размер тайла и сколько работников вы выберете для своего варианта?',
+      hint: 'Сверка сравнивает целые числа итераций в каждом пикселе. Цвет допускается любой. Для окончательного выбора опирайтесь на медианы, а не на один запуск.',
+      answers: [],
+      explanation: 'Обоснуйте тайл и число работников. Как можно перенести обработку тайлов на кластер или GPU?',
+      needsExplanation: true,
+      verify(a, ctx) {
+        const result = ctx.getEvidence('project');
+        const [width, height, limit] = ctx.variant.image;
+        return [
+          {ok: result?.comparison && result.width === width && result.height === height && result.limit === limit,
+            tip: 'Постройте изображение по своему варианту и дождитесь совпадения с последовательным эталоном.'},
+          {ok: result && ctx.getEvidence('exported') === result.signature, tip: 'Скачайте PNG итогового изображения.'}
+        ];
+      },
+      mount(ctx) {
+        mountImage(ctx, true);
+        ctx.controls.append(node('details', {class: 'wide'}, node('summary', {}, 'Workers, OpenMP, MPI, CUDA'),
+          caption('Workers в браузере обрабатывают тайлы на CPU и передают буферы сообщениями. OpenMP обычно делит работу между потоками с общей памятью. MPI распределяет тайлы по процессам с отдельной памятью, в том числе на разных машинах. CUDA запускает вычислительное ядро для множества пикселей на совместимом GPU.')));
+      }
+    }
+  ]
+};
+
+// src/warmups.mjs
+
+const durationHeads = ['Задача', 'Длительность'];
+const ynOptions = [['yes', 'Да'], ['no', 'Нет']];
+function elapsedRows(plan) {
+  return plan.lanes.map((lane, i) => [i + 1, lane.map(job => job.id).join(' → ') || '—', fmt(plan.idle[i])]);
+}
+function timedPlan(ctx, plan, axis = 'Условные такты') {
+  return [
+    stats(['Общее время', fmt(plan.time)], ['Сумма простоев', fmt(plan.idle.reduce((sum, idle) => sum + idle, 0))]),
+    timelineView(plan.lanes, plan.time, {unit: 'Ядро', axis, signal: ctx.signal}),
+    table(['Ядро', 'Порядок работ', 'Простой'], elapsedRows(plan))
+  ];
+}
+
+function updateRace(state, thread, synchronized) {
+  const operation = state.threads[thread];
+  if (operation.step >= 3 || (synchronized && state.owner !== null && state.owner !== thread)) return false;
+  if (operation.step === 0) {
+    if (synchronized) state.owner = thread;
+    operation.local = state.shared;
+  } else if (operation.step === 1) {
+    operation.local += 1;
+  } else {
+    state.shared = operation.local;
+    if (synchronized) state.owner = null;
+  }
+  operation.step++;
+  return true;
+}
+function freshRace(start = 0) {
+  return {shared: start, owner: null, threads: [{step: 0, local: null}, {step: 0, local: null}]};
+}
+function racePanel(ctx) {
+  const sync = ctx.control('sync', 'Включить взаимное исключение', false, {check: true});
+  const initial = ctx.control('initial', 'Начальное значение', 25, {min: 0, max: 999, integer: true});
+  let model = freshRace(initial());
+  let activeMode, activeInitial;
+  let events = [];
+  const step = [0, 1].map(thread => button(`Шаг потока ${thread + 1}`, () => {
+    const operation = model.threads[thread].step;
+    const valid = updateRace(model, thread, sync());
+    events.push(`П${thread + 1}: ${valid ? ['чтение в локальную копию', 'прибавление единицы', 'запись общей переменной'][operation] : 'ожидает освобождения блокировки'}`);
+    draw();
+    if (model.threads.every(item => item.step === 3)) {
+      ctx.evidence(sync() ? `locked-${initial()}` : `race-${initial()}-${model.shared}`, true);
+      ctx.record(sync() ? 'С блокировкой' : 'Без блокировки', ['Итог общей переменной', 'Порядок действий'],
+        [[model.shared, events.join(' → ')]], `race-${initial()}-${sync()}-${model.shared}`);
+    }
+  }));
+  function reset() { model = freshRace(initial()); events = []; draw(); }
+  ctx.controls.append(...step, button('Сбросить потоки', reset));
+  function draw() {
+    if (!ctx.ready()) return;
+    const choices = ['Считать', 'Прибавить 1', 'Записать', 'Готов'];
+    model.threads.forEach((op, thread) => { step[thread].disabled = op.step === 3; });
+    fill(ctx.view, stats(['Общая переменная', String(model.shared)],
+      ['Блокировка', !sync() ? 'Выключена' : model.owner === null ? 'Свободна' : `Поток ${model.owner + 1}`]),
+    table(['Поток', 'Локальная копия', 'Следующий шаг'],
+      model.threads.map((op, i) => [i + 1, op.local ?? '—', choices[op.step]])),
+    events.length ? caption(events.join(' → ')) : caption('Шаги выбираются отдельно для каждого потока.'));
+  }
+  ctx.observe(() => {
+    if (activeMode !== sync() || activeInitial !== initial()) { activeMode = sync(); activeInitial = initial(); reset(); }
+    else draw();
+  });
+}
+
+function sumStages(values, workers) {
+  const groups = [];
+  let offset = 0;
+  const quota = Math.floor(values.length / workers);
+  for (let i = 0; i < workers; i++) {
+    const size = quota + Number(i < values.length % workers);
+    groups.push({values: values.slice(offset, offset + size), x: offset + (size - 1) / 2});
+    offset += size;
+  }
+  const levels = [groups.map(group => ({x: group.x, sum: group.values.reduce((total, value) => total + value, 0)}))];
+  while (levels.at(-1).length > 1) {
+    const current = levels.at(-1);
+    const next = [];
+    for (let i = 0; i < current.length; i += 2) {
+      const first = current[i], second = current[i + 1];
+      next.push({x: second ? (first.x + second.x) / 2 : first.x, sum: first.sum + (second?.sum ?? 0),
+        children: second ? [first, second] : [first]});
+    }
+    levels.push(next);
+  }
+  return {groups, levels};
+}
+function sumDiagram(ctx, values, size) {
+  const {groups, levels} = sumStages(values, size);
+  const height = 100 + levels.length * 38;
+  const svg = vector('svg', {viewBox: `0 0 550 ${height}`, role: 'img', 'aria-label': 'Разбиение массива, частичные суммы и их объединение'});
+  const gap = 477 / Math.max(1, values.length - 1);
+  const X = i => 36 + i * gap;
+  drawLabel(svg, 12, 14, 'Исходный массив');
+  drawLabel(svg, 12, 79, 'Блоки и их частичные суммы');
+  let offset = 0;
+  const cells = [];
+  const highlights = [];
+  for (const [index, group] of groups.entries()) {
+    const width = group.values.length * gap - 5;
+    const box = vector('rect', {x: X(offset) - gap / 2 + 2.5, y: 87, width, height: 32, rx: 5, fill: '#e4efe8'});
+    svg.append(box);
+    highlights.push(box);
+    group.values.forEach((value, i) => {
+      const cell = vector('g');
+      const x = X(offset + i);
+      cell.append(vector('rect', {x: x - 16, y: 25, width: 32, height: 25, rx: 4, fill: seriesColors[index % seriesColors.length]}));
+      drawLabel(cell, x, 42, String(value), {'text-anchor': 'middle', style: 'fill:white'});
+      svg.append(cell);
+      cells.push(cell);
+    });
+    offset += group.values.length;
+  }
+  const layers = levels.map((level, index) => {
+    const layer = vector('g');
+    const y = 110 + index * 38;
+    for (const value of level) {
+      for (const child of value.children ?? []) {
+        layer.append(vector('line', {x1: X(child.x), x2: X(value.x), y1: y - 34, y2: y - 19, stroke: tones.gray}));
+      }
+      layer.append(vector('rect', {x: X(value.x) - 14, y: y - 15, width: 28, height: 21, rx: 4, fill: '#164e40'}));
+      drawLabel(layer, X(value.x), y, String(value.sum), {'text-anchor': 'middle', style: 'fill:white'});
+    }
+    svg.append(layer);
+    return layer;
+  });
+  const result = figure(svg);
+  const steps = levels.length + 2;
+  result.append(playback(steps, Array.from({length: steps + 1}, (_, i) => i), time => {
+    const offsetY = Math.min(1, time) * 62;
+    cells.forEach(cell => { cell.setAttribute('transform', `translate(0 ${offsetY})`); cell.style.opacity = time >= 2 ? .18 : 1; });
+    highlights.forEach(box => { box.style.opacity = time >= 1 ? 1 : .35; });
+    layers.forEach((layer, i) => { layer.style.visibility = time >= 2 + i ? 'visible' : 'hidden'; });
+  }, {signal: ctx.signal}));
+  return result;
+}
+
+const theme1 = {
+  id: 1, title: 'Основы параллелизма', description: 'Ядра, общая память и объединение частичных результатов.',
+  tasks: [
+    {
+      title: 'Независимые задачи',
+      condition: 'Распределите 20 одинаковых задач длительностью 3 секунды между 2, 3, 4 и 6 ядрами. Найдите время на одном и на трёх ядрах. Дополнительно проверьте 5 задач на 8 ядрах.',
+      formula: '<span class="formula-line">T<sub>1</sub> = Nt; T<sub>p</sub> = ⌈N/p⌉t</span>',
+      prediction: 'Полагаете ли вы, что время уменьшится ровно втрое?',
+      hint: 'На одном ядре длительности складываются. Для трёх ядер округлите число задач на наиболее загруженном ядре вверх.',
+      answers: [['serial', 'Время на 1 ядре, с'], ['time', 'Время на 3 ядрах, с'], ['idle', 'Ядер без работы при 5 задачах и 8 ядрах']],
+      verify(a) {
+        return [{ok: numberOf(a.serial) === 60 && numberOf(a.time) === 21 && numberOf(a.idle) === 3,
+          tip: 'Проверьте последовательное время, округление 20 / 3 и то, сколько ядер получит хотя бы одну из пяти задач.'}];
+      },
+      mount(ctx) {
+        const cores = ctx.control('cores', 'Ядра', 3, [1, 2, 3, 4, 5, 6, 7, 8]);
+        const count = ctx.control('count', 'Число задач', 20, {min: 1, max: 24, integer: true});
+        const duration = ctx.control('duration', 'На задачу, с', 3, {min: 1, max: 20, integer: true});
+        ctx.observe(() => {
+          if (!ctx.ready()) return;
+          const jobs = Array.from({length: count()}, (_, i) => ({id: i + 1, duration: duration()}));
+          const plan = scheduleJobs(jobs, cores(), 'static');
+          fill(ctx.view, ...timedPlan(ctx, plan, 'Расчётное время, с'));
+          ctx.record(`Независимые задачи · ядер ${cores()}`, ['Число задач', 'На задачу, с', 'Общее время, с', 'Без работы'],
+            [[count(), duration(), fmt(plan.time), plan.lanes.filter(lane => !lane.length).length]], `${cores()}-${count()}-${duration()}`);
+        });
+      }
+    },
+    {
+      title: 'Потерянное обновление',
+      condition: 'Два потока прибавляют по единице к общей переменной. Начните со значения 25. Подберите порядок шагов, при котором одно прибавление теряется, и повторите с блокировкой.',
+      formula: '<span class="formula-line">Чтение → изменение локальной копии → запись</span>',
+      prediction: 'Что произойдёт, если оба потока прочитают значение до первой записи?',
+      hint: 'Разрешите обоим потокам скопировать значение до первой записи. При блокировке второй поток ждёт, пока первый запишет результат.',
+      answers: [['race', 'Итог при потере обновления'], ['lock', 'Итог с блокировкой']],
+      verify(a, ctx) {
+        return [
+          {ok: ctx.getEvidence('race-25-26') && ctx.getEvidence('locked-25'), tip: 'Завершите оба потока в опыте с потерей обновления и в опыте с блокировкой.'},
+          {ok: numberOf(a.race) === 26 && numberOf(a.lock) === 27, tip: 'Сравните конечные значения общей переменной в двух опытах.'}
+        ];
+      },
+      mount: racePanel
+    },
+    {
+      title: 'Доступ к общей памяти',
+      condition: 'Для трёх сценариев выберите минимально необходимую модель доступа к одной ячейке.',
+      formula: '<span class="formula-line">E — исключительный доступ, C — совместный доступ</span><span class="formula-line">R — чтение, W — запись</span>',
+      prediction: 'Потребуется ли для двух одновременных чтений та же модель, что для двух записей?',
+      hint: 'Смотрите, к одной ли ячейке обращаются потоки. Затем определите, какая буква должна разрешать совместный доступ к ней.',
+      answers: [['distinct', 'Два чтения разных ячеек', ['EREW', 'CREW', 'CRCW']],
+        ['read', 'Два чтения одной ячейки', ['EREW', 'CREW', 'CRCW']],
+        ['write', 'Две записи в одну ячейку', ['EREW', 'CREW', 'CRCW']]],
+      verify(a) {
+        return [{ok: a.distinct === 'EREW' && a.read === 'CREW' && a.write === 'CRCW',
+          tip: 'Выбирайте самое строгое правило, которое позволяет указанную пару действий.'}];
+      },
+      mount(ctx) {
+        const action = ctx.control('action', 'Опыт', 'read', [['distinct', 'Чтение разных ячеек'], ['read', 'Чтение одной ячейки'], ['write', 'Запись в одну ячейку']]);
+        const mode = ctx.control('mode', 'Правило доступа', 'EREW', ['EREW', 'CREW', 'CRCW']);
+        ctx.observe(() => {
+          if (!ctx.ready()) return;
+          const allowed = action() === 'distinct' || (action() === 'read' && mode() !== 'EREW') || mode() === 'CRCW';
+          const reading = action() !== 'write';
+          const verb = reading ? 'Читает' : 'Пишет в';
+          fill(ctx.view, table(['Поток', 'Действие'], [['1', `${verb} A`], ['2', `${verb} ${action() === 'distinct' ? 'B' : 'A'}`]]),
+          status(allowed ? 'Выбранная модель разрешает этот доступ.' : 'Выбранная модель запрещает этот одновременный доступ.', !allowed),
+          action() === 'write' && allowed ? caption('У CRCW отдельно задаётся правило записи. В этом опыте приоритет у потока 1.') : null);
+          ctx.record('Доступ к памяти', ['Сценарий', 'Модель', 'Разрешено'], [[action(), mode(), allowed ? 'Да' : 'Нет']], `${action()}-${mode()}`);
+        });
+      }
+    },
+    {
+      title: 'Параллельная сумма',
+      condition: 'Разделите массив между тремя ядрами поровну. Проследите образование частичных сумм и их объединение. Сравните с двумя и четырьмя ядрами.',
+      formula: '<span class="formula-line">Число тактов = максимум локальных сложений + уровни объединения</span>',
+      prediction: 'Что сильнее повлияет на время при добавлении ядра: размер блока или число этапов объединения?',
+      hint: 'В блоке из m элементов нужно m − 1 сложение. При объединении за один такт можно сложить все независимые пары.',
+      answers: [['sum', 'Итоговая сумма'], ['time', 'Тактов на 3 ядрах']],
+      verify(a) {
+        return [{ok: numberOf(a.sum) === exerciseArray.reduce((sum, value) => sum + value, 0) && numberOf(a.time) === 5,
+          tip: 'Сложите все частичные суммы. К длительности локального подсчёта прибавьте уровни дерева.'}];
+      },
+      mount(ctx) {
+        const cores = ctx.control('cores', 'Ядра', 3, [2, 3, 4, 5, 6]);
+        ctx.observe(() => {
+          if (!ctx.ready()) return;
+          const {groups, levels} = sumStages(exerciseArray, cores());
+          const local = Math.max(...groups.map(group => group.values.length - 1));
+          const merge = levels.length - 1;
+          fill(ctx.view, sumDiagram(ctx, exerciseArray, cores()),
+            caption('Первые шаги показывают разбиение массива. Каждый следующий уровень объединяет ещё одну группу пар.'));
+          ctx.record('Параллельная сумма', ['Ядра', 'Размеры блоков', 'Локальные такты', 'Такты объединения', 'Сумма'],
+            [[cores(), groups.map(group => group.values.length).join(' / '), local, merge, levels.at(-1)[0].sum]], String(cores()));
+        });
+      }
+    }
+  ]
+};
+
+const topologies = Object.entries(networkNames);
+function networkPositions(kind, n) {
+  if (kind === 'line') return Array.from({length: n}, (_, i) => [36 + 480 * i / (n - 1), 129]);
+  if (kind === 'cube' && n === 8) return [[134, 98], [334, 98], [134, 219], [334, 219], [225, 39], [425, 39], [225, 160], [425, 160]];
+  if (kind === 'cube' && n === 4) return [[164, 60], [382, 60], [164, 194], [382, 194]];
+  const ring = Array.from({length: kind === 'star' ? n - 1 : n}, (_, i) => {
+    const count = kind === 'star' ? n - 1 : n;
+    const angle = 2 * Math.PI * i / count - Math.PI / 2;
+    return [275 + 172 * Math.cos(angle), 127 + 94 * Math.sin(angle)];
+  });
+  return kind === 'star' ? [[275, 127], ...ring] : ring;
+}
+function networkView(ctx, kind, n, edges, path, failed, start, end) {
+  const svg = vector('svg', {viewBox: '0 0 550 254', role: 'img', 'aria-label': 'Связи узлов и маршрут пакета'});
+  const positions = networkPositions(kind, n);
+  edges.forEach(([a, b]) => {
+    const [[x1, y1], [x2, y2]] = [positions[a], positions[b]];
+    const off = a === failed || b === failed;
+    svg.append(vector('line', {x1, y1, x2, y2, stroke: off ? '#caa9a5' : '#9eb6ab', 'stroke-width': off ? 1 : 1.4,
+      'stroke-dasharray': off ? '5 4' : ''}));
+  });
+  if (path) svg.append(vector('polyline', {points: path.map(i => positions[i].join(',')).join(' '),
+    stroke: tones.green, fill: 'none', 'stroke-width': 3}));
+  positions.forEach(([x, y], i) => {
+    const selected = i === start || i === end;
+    const off = i === failed;
+    const dot = vector('circle', {cx: x, cy: y, r: 16, fill: off ? '#f5e1df' : selected ? tones.dark : '#f8faf8',
+      stroke: off ? tones.red : tones.green, 'stroke-width': 1.5});
+    svg.append(dot);
+    drawLabel(svg, x, y + 4, String(i + 1), {'text-anchor': 'middle', 'font-size': 12, style: selected && !off ? 'fill:white' : ''});
+  });
+  const plot = figure(svg, 'Тёмные узлы — отправитель и получатель. Пунктиром показаны отключённые линии.');
+  if (path && path.length > 1) {
+    const packet = vector('circle', {r: 5, fill: tones.ochre, stroke: '#fff', 'stroke-width': 1.5});
+    svg.append(packet);
+    const hops = path.length - 1;
+    plot.append(playback(hops, Array.from({length: hops + 1}, (_, i) => i), time => {
+      const index = Math.min(hops - 1, Math.floor(time));
+      const [x1, y1] = positions[path[index]], [x2, y2] = positions[path[index + 1]];
+      packet.setAttribute('cx', x1 + (x2 - x1) * (time - index));
+      packet.setAttribute('cy', y1 + (y2 - y1) * (time - index));
+    }, {signal: ctx.signal}));
+  }
+  return plot;
+}
+function topologyPanel(ctx, assigned) {
+  const choices = Array.from({length: 8}, (_, i) => [i, String(i + 1)]);
+  const n = assigned ? () => ctx.variant.network.n : ctx.control('n', 'Число узлов', 8, [3, 4, 6, 8]);
+  const tau = assigned ? () => 2 : ctx.control('tau', 'Задержка линии, мс', 2, {min: .1, max: 50});
+  const kind = ctx.control('kind', 'Топология', 'ring', topologies);
+  const start = ctx.control('start', 'Отправитель', 0, choices);
+  const end = ctx.control('end', 'Получатель', 3, choices);
+  const fail = ctx.control('failed', 'Отключённый узел', -1, [[-1, 'Нет'], ...choices]);
+  const display = node('div', {class: 'stack'});
+  let current = null;
+  const send = button('Отправить пакет', () => {
+    const from = start(), to = end(), failed = fail();
+    if (from >= n() || to >= n() || failed >= n() || from === to || !supported()) {
+      fill(display, status('Выберите два разных узла и используйте только номера из этой сети.', true));
+      return;
+    }
+    current = shortestPath(networkEdges(kind(), n()), from, to, failed);
+    if (current) ctx.evidence('packet', {hops: current.length - 1, ms: (current.length - 1) * tau()});
+    draw(true);
+  }, 'primary');
+  ctx.controls.append(send);
+  const supported = () => kind() !== 'cube' || n() === 4 || n() === 8;
+  function draw(sent = false) {
+    if (!ctx.ready()) return;
+    if (!supported()) {
+      fill(ctx.view, status(assigned ? 'Для этого числа узлов гиперкуб недоступен. Его размер должен быть степенью двойки.'
+        : 'Для гиперкуба выберите 4 или 8 узлов.', true));
+      return;
+    }
+    const edges = networkEdges(kind(), n());
+    const diameter = networkDiameter(edges, n(), fail());
+    const isConnected = Number.isFinite(diameter);
+    const from = start() < n() ? start() : -1;
+    const to = end() < n() ? end() : -1;
+    const hops = current?.length ? current.length - 1 : null;
+    fill(display, stats(['Физические линии', String(edges.length)], ['Связность работающих узлов', isConnected ? 'Есть' : 'Нарушена'],
+      ['Время пакета, мс', sent && hops !== null ? fmt(hops * tau()) : '—'], ['Диаметр доступной сети', fmt(diameter)]),
+    networkView(ctx, kind(), n(), edges, sent ? current : null, fail(), from, to),
+    sent ? (current ? caption(`Маршрут: ${current.map(value => value + 1).join(' → ')}. Переходов: ${hops}.`)
+      : status('Пакет не доставлен. Один из концов отключён или маршрута между ними нет.', true)) : null);
+    if (assigned) {
+      const robustness = robustNetwork(kind(), n());
+      const worst = Number.isFinite(robustness.worst) ? fmt(tau() * robustness.worst) : 'Потеря связности';
+      const headings = ['Топология', 'Линии', 'Худшее время без сбоя, мс', 'Худшее после любого одного сбоя, мс'];
+      const row = [networkNames[kind()], robustness.links, tau() * robustness.normal, worst];
+      display.append(table(headings, [row]));
+      ctx.record('Устойчивость сети', headings, [row], kind());
+    } else if (sent) {
+      ctx.record('Маршрут пакета', ['Топология', 'Узлов', 'Откуда', 'Куда', 'Отключён', 'Переходы', 'Время, мс'],
+        [[networkNames[kind()], n(), start() + 1, end() + 1, fail() < 0 ? '—' : fail() + 1, hops ?? 'Нет маршрута', hops === null ? '—' : fmt(tau() * hops)]],
+        `${kind()}-${n()}-${start()}-${end()}-${fail()}`);
+    }
+    if (!display.isConnected) fill(ctx.view, display);
+  }
+  ctx.observe(() => { current = null; draw(); });
+}
+
+const theme2 = {
+  id: 2, title: 'Коллектив вычислителей и топологии', description: 'Цена связей, путь пакета и устойчивость сети.',
+  tasks: [
+    {
+      title: 'Маршрут пакета',
+      condition: 'Сравните топологии, отправьте пакет, затем отключите узел. Укажите число переходов и время в последнем успешном опыте.',
+      formula: '<span class="formula-line">Время передачи = задержка одной линии × число переходов, мс</span>',
+      prediction: 'В какой топологии отключение одного узла сильнее всего влияет на доставку?',
+      hint: 'Считайте линии вдоль подсвеченного маршрута. Отключённый узел и его линии в пересылке не участвуют.',
+      answers: [['hops', 'Число переходов'], ['time', 'Время, мс']],
+      verify(a, ctx) {
+        const packet = ctx.getEvidence('packet');
+        return [{ok: packet?.hops != null && numberOf(a.hops) === packet.hops && near(a.time, packet.ms, .015),
+          tip: 'Доставьте пакет, затем проверьте число переходов и время по последнему успешному опыту.'}];
+      },
+      mount: ctx => topologyPanel(ctx, false)
+    },
+    {
+      title: 'Цена надёжности',
+      condition: ({variant}) => `Соедините ${variant.network.n} узлов. После отказа любого одного узла остальные должны оставаться связаны. В исправной сети пакет между любыми двумя узлами должен доходить за ${variant.network.limit * 2} мс или быстрее. Выберите топологию с минимумом линий.`,
+      formula: '<span class="formula-line">Одна линия стоит одинаково и передаёт пакет за 2 мс</span>',
+      prediction: 'Какая сеть даёт шанс сохранить связь при малом числе линий?',
+      hint: 'Отбросьте схемы, которые распадаются хотя бы при одном отказе. Сравните худшее время без отказов среди оставшихся схем, затем их число линий.',
+      answers: [['topology', 'Выбранная топология', topologies], ['links', 'Число физических линий']],
+      explanation: 'Приведите короткое обоснование выбора по времени и сохранению связи.',
+      verify(a, ctx) {
+        const {n, limit} = ctx.variant.network;
+        const eligible = topologies.map(([kind]) => robustNetwork(kind, n))
+          .filter(candidate => Number.isFinite(candidate.worst) && candidate.normal <= limit);
+        const candidate = eligible.find(spec => spec.kind === a.topology);
+        return [{ok: candidate && candidate.links === Math.min(...eligible.map(spec => spec.links)) && numberOf(a.links) === candidate.links,
+          tip: 'Проверьте худший отказ и стоимость. Надёжная сеть проходит также ограничение по времени.'}];
+      },
+      mount: ctx => topologyPanel(ctx, true)
+    }
+  ]
+};
+
+function dependencyFigure(jobs, critical) {
+  const svg = vector('svg', {viewBox: '0 0 550 145', role: 'img', 'aria-label': 'Граф зависимостей задач A–E'});
+  const positions = {A: [54, 72], B: [202, 32], C: [202, 111], D: [350, 32], E: [494, 72]};
+  for (const job of jobs) {
+    for (const previous of job.after) {
+      const [x1, y1] = positions[previous], [x2, y2] = positions[job.id];
+      const length = Math.hypot(x2 - x1, y2 - y1);
+      const dx = (x2 - x1) / length, dy = (y2 - y1) / length;
+      const x = x2 - dx * 22, y = y2 - dy * 22;
+      const edge = critical.path.indexOf(job.id);
+      const isCritical = edge > 0 && critical.path[edge - 1] === previous;
+      const color = isCritical ? tones.ochre : tones.gray;
+      svg.append(vector('line', {x1: x1 + dx * 23, y1: y1 + dy * 23, x2: x, y2: y, stroke: color,
+        'stroke-width': isCritical ? 2.5 : 1.5}));
+      const head = [[x, y], [x - 8 * dx + 4 * dy, y - 8 * dy - 4 * dx], [x - 8 * dx - 4 * dy, y - 8 * dy + 4 * dx]];
+      svg.append(vector('polygon', {points: head.map(point => point.join(',')).join(' '), fill: color}));
+    }
+  }
+  for (const job of jobs) {
+    const [x, y] = positions[job.id];
+    svg.append(vector('circle', {cx: x, cy: y, r: 20, fill: critical.path.includes(job.id) ? '#f5e8dc' : '#e5f1ed'}));
+    drawLabel(svg, x, y + 4, `${job.id} · ${job.duration}`, {'text-anchor': 'middle', 'font-weight': 680});
+  }
+  return figure(svg, 'Стрелки показывают зависимости. Цветом выделен критический путь.');
+}
+function manualPlanner(ctx) {
+  const fields = node('div', {class: 'stack wide'});
+  const initial = [0, 2, 6, 9, 11];
+  const entries = planJobs.map((job, i) => {
+    const lane = ctx.control(`${job.id}-lane`, `${job.id} · ядро`, 1, [1, 2], fields);
+    const start = ctx.control(`${job.id}-start`, `${job.id} · старт`, initial[i], {min: 0, max: 50}, fields);
+    return () => ({id: job.id, lane: lane() - 1, start: start()});
+  });
+  function drop(lane, id) {
+    const job = planJobs.find(item => item.id === id);
+    if (!job) return;
+    let available = 0;
+    for (const entry of entries.map(get => get())) {
+      if (entry.id === id) continue;
+      if (entry.lane === lane || job.after.includes(entry.id)) {
+        const previous = planJobs.find(item => item.id === entry.id);
+        available = Math.max(available, entry.start + previous.duration);
+      }
+    }
+    if (available > 50) {
+      ctx.view.prepend(status('В конце выбранной дорожки старт выходит за диапазон. Задайте его вручную.', true));
+      return;
+    }
+    ctx.resetControls({[`${id}-lane`]: lane + 1, [`${id}-start`]: available});
+  }
+  const editor = node('details', {class: 'wide', open: true}, node('summary', {}, 'Ядра и время начала'), fields);
+  ctx.controls.append(editor, button('Вернуть исходное расписание', () => {
+    ctx.resetControls(Object.fromEntries(planJobs.flatMap((job, i) => [[`${job.id}-lane`, 1], [`${job.id}-start`, initial[i]]])));
+  }));
+  ctx.verifyModel = () => checkPlan(planJobs, entries.map(get => get()), 2);
+  ctx.observe(() => {
+    if (!ctx.ready()) return;
+    const plan = ctx.verifyModel();
+    const positions = entries.map(get => get());
+    const board = node('div', {class: 'plan-board'});
+    for (let lane = 0; lane < 2; lane++) {
+      const row = node('div', {class: 'plan-lane'}, node('strong', {}, `Ядро ${lane + 1}`));
+      row.addEventListener('dragover', event => { event.preventDefault(); row.classList.add('drag-over'); });
+      row.addEventListener('dragleave', () => row.classList.remove('drag-over'));
+      row.addEventListener('drop', event => {
+        event.preventDefault();
+        drop(lane, event.dataTransfer.getData('text/plain'));
+      });
+      positions.filter(entry => entry.lane === lane).sort((a, b) => a.start - b.start).forEach(entry => {
+        const card = node('span', {class: 'plan-card', draggable: true}, `${entry.id} · ${fmt(entry.start)}`);
+        card.addEventListener('dragstart', event => event.dataTransfer.setData('text/plain', entry.id));
+        row.append(card);
+      });
+      board.append(row);
+    }
+    const critical = criticalPath(planJobs);
+    fill(ctx.view, dependencyFigure(planJobs, critical), table(['Операция', 'Длительность', 'После'],
+      planJobs.map(job => [`${job.id} · ${job.title}`, job.duration, job.after.join(', ') || '—'])), board,
+    caption(`Критический путь: ${critical.path.join(' → ')}. Его длительность: ${fmt(critical.time)}.`),
+    plan.error ? status(plan.error, true) : node('div', {class: 'stack'}, timedPlan(ctx, plan)));
+    ctx.record('Ручное расписание A–E', ['Операция', 'Ядро', 'Старт'], positions.map(entry => [entry.id, entry.lane + 1, fmt(entry.start)]));
+  });
+}
+function manualQueue(jobs, workers, assignment) {
+  const lanes = Array.from({length: workers}, () => []);
+  const ends = Array(workers).fill(0);
+  jobs.forEach((job, i) => {
+    const lane = Math.min(workers - 1, assignment[i] - 1);
+    const start = ends[lane];
+    ends[lane] += job.duration;
+    lanes[lane].push({...job, start, end: ends[lane]});
+  });
+  const time = Math.max(...ends);
+  return {lanes, time, idle: ends.map(end => time - end)};
+}
+
+function barrierPlan(enabled) {
+  const first = [6, 2], second = [2, 7];
+  const lanes = first.map((end, i) => {
+    const start = enabled ? Math.max(...first) : end;
+    return [{id: 'I', start: 0, end, color: tones.blue}, {id: 'II', start, end: start + second[i], color: tones.green}];
+  });
+  const time = Math.max(...lanes.map(lane => lane[1].end));
+  return {lanes, time, idle: first.map((end, i) => time - end - second[i])};
+}
+function exchangeView(ctx) {
+  const order = ctx.control('order', 'Первый шаг процесса B', 'receive', [['receive', 'Приём'], ['send', 'Отправка']]);
+  let step = 0;
+  const next = button('Следующий шаг', () => { step++; draw(); }, 'primary');
+  ctx.controls.append(next, button('Сбросить обмен', () => { step = 0; draw(); }));
+  function draw() {
+    if (!ctx.ready()) return;
+    const fixed = order() === 'send';
+    const end = fixed ? 4 : 2;
+    const steps = fixed ? [
+      ['Готов к приёму', 'Готов к отправке', 'Оба процесса готовы к обмену.'],
+      ['Ждёт сообщения от B', 'Готов к отправке', 'A вызывает блокирующий приём.'],
+      ['Получил B → A', 'Отправил, готов к приёму', 'B отправляет сообщение. A может продолжить.'],
+      ['Отправил A → B', 'Готов к приёму', 'A отправляет ответ и заканчивает работу.'],
+      ['Завершил обмен', 'Получил A → B', 'Оба сообщения доставлены.']
+    ] : [
+      ['Готов к приёму', 'Готов к приёму', 'Оба процесса начинают с приёма.'],
+      ['Ждёт сообщения от B', 'Готов к приёму', 'A заблокирован в ожидании сообщения.'],
+      ['Ждёт сообщения от B', 'Ждёт сообщения от A', 'Взаимная блокировка. Оба процесса ждут сообщения, и ни один не может дойти до отправки.']
+    ];
+    const [a, b, note] = steps[step];
+    next.disabled = step >= end;
+    fill(ctx.view, table(['Процесс A', 'Процесс B'], [[a, b]]), status(note, !fixed && step === end));
+    if (step === end) {
+      ctx.evidence(fixed ? 'delivered' : 'deadlock', true);
+      ctx.record('Обмен сообщениями', ['Первый шаг B', 'Результат'], [[fixed ? 'Отправка' : 'Приём', note]], order());
+    }
+  }
+  ctx.observe(() => { step = 0; draw(); });
+}
+
+const theme3 = {
+  id: 3, title: 'Организация вычислений', description: 'Расписания, зависимости, барьер и обмен сообщениями.',
+  tasks: [
+    {
+      title: 'Расписание с зависимостями',
+      condition: 'Разместите A–E на двух ядрах. Операции можно перетащить в конец дорожки или задать ядро и старт в полях. Получите минимальное время и укажите его.',
+      formula: '<span class="formula-line">Операция готова после завершения всех её предшественников</span>',
+      prediction: 'Какая цепочка может ограничить минимальное время?',
+      hint: 'Начните независимые операции одновременно, если есть свободные ядра. Сокращайте простои, сохраняя зависимости и отсутствие пересечений.',
+      answers: [['time', 'Время вашего расписания']],
+      verify(a, ctx) {
+        const plan = ctx.verifyModel();
+        return [
+          {ok: !plan.error, tip: plan.error},
+          {ok: !plan.error && near(plan.time, optimalPlanTime(planJobs, 2), modelEpsilon) && near(a.time, plan.time, modelEpsilon),
+            tip: 'Проверьте записанное время и попробуйте использовать свободные интервалы на втором ядре.'}
+        ];
+      },
+      mount: manualPlanner
+    },
+    {
+      title: 'Распределение очереди',
+      condition: 'Сравните ручное, статическое и динамическое назначение задач длительностью 9, 2, 2, 9, 2, 2. На трёх ядрах составьте самое быстрое ручное расписание.',
+      formula: '<span class="formula-line">Статически — по кругу; динамически — первому свободному ядру</span>',
+      prediction: 'При каком распределении длинные операции попадут на разные ядра?',
+      hint: 'Посмотрите, какие задачи попадут на одно ядро при выдаче по кругу. Для ручного расписания найдите нижнюю границу по самой длинной задаче.',
+      answers: [['static', 'Время статического'], ['dynamic', 'Время динамического'], ['manual', 'Время вашего оптимального назначения']],
+      verify(a, ctx) {
+        const plan = ctx.verifyModel();
+        return [
+          {ok: numberOf(a.static) === scheduleJobs(queueJobs, 3, 'cyclic').time
+            && numberOf(a.dynamic) === scheduleJobs(queueJobs, 3, 'dynamic').time, tip: 'Используйте три ядра и сравните конец последней дорожки в обоих опытах.'},
+          {ok: plan.n === 3 && !plan.equal && plan.time === 9 && numberOf(a.manual) === plan.time,
+            tip: 'Верните исходные длительности и три ядра. Попробуйте разнести длинные задачи так, чтобы короткие не увеличивали общее время.'}
+        ];
+      },
+      mount(ctx) {
+        const n = ctx.control('n', 'Ядра', 3, [2, 3, 4]);
+        const strategy = ctx.control('strategy', 'Назначение', 'cyclic',
+          [['cyclic', 'Статическое'], ['dynamic', 'Динамическое'], ['manual', 'Ручное']]);
+        const equal = ctx.control('equal', 'Все задачи по 2 такта', false, {check: true});
+        const jobs = () => equal() ? queueJobs.map(job => ({...job, duration: 2})) : queueJobs;
+        const manual = node('div', {class: 'stack wide'});
+        const assign = queueJobs.map((job, index) =>
+          ctx.control(`q${job.id}`, `Задача ${job.id} · ядро`, index % 3 + 1, [1, 2, 3, 4], manual));
+        const ownPlan = () => manualQueue(jobs(), n(), assign.map(get => get()));
+        ctx.controls.append(manual, caption('При ручном назначении задачи на одном ядре идут в порядке очереди. Номер выше числа ядер означает последнее доступное ядро.'));
+        ctx.verifyModel = () => ({n: n(), equal: equal(), time: ownPlan().time});
+        ctx.observe(() => {
+          if (!ctx.ready()) return;
+          manual.hidden = strategy() !== 'manual';
+          const baseline = scheduleJobs(jobs(), n(), 'cyclic');
+          const dynamic = scheduleJobs(jobs(), n(), 'dynamic');
+          const own = ownPlan();
+          const plan = {cyclic: baseline, dynamic, manual: own}[strategy()];
+          fill(ctx.view, table(durationHeads, jobs().map(job => [job.id, job.duration])), ...timedPlan(ctx, plan));
+          ctx.record(`Сравнение очереди · ядер ${n()}`, ['Длительности', 'Статически', 'Динамически', 'Вручную'],
+            [[jobs().map(job => job.duration).join(' / '), fmt(baseline.time), fmt(dynamic.time), fmt(own.time)]], `${n()}-${equal()}`);
+        });
+      }
+    },
+    {
+      title: 'Барьер между этапами',
+      condition: 'Сравните время с барьером и без него, если части второго этапа независимы. Включите зависимость от всех результатов первого этапа и проверьте, можно ли убрать барьер.',
+      formula: '<span class="formula-line">Общий барьер ждёт завершения первого этапа на всех ядрах</span>',
+      prediction: 'Как изменится расписание, если каждому ядру достаточно результата своего первого этапа?',
+      hint: 'Без глобальной зависимости каждое ядро начинает следующий этап сразу после своего результата. С барьером все ждут самое медленное ядро.',
+      answers: [['with', 'Время с барьером'], ['without', 'Время без барьера'], ['remove', 'Можно убрать при общей зависимости?', ynOptions]],
+      verify(a) {
+        return [{ok: numberOf(a.with) === barrierPlan(true).time && numberOf(a.without) === barrierPlan(false).time && a.remove === 'no',
+          tip: 'Сравните готовые диаграммы и проверьте, какие данные должны быть получены для старта второго этапа.'}];
+      },
+      mount(ctx) {
+        const dep = ctx.control('depend', 'Все результаты I нужны для II', false, {check: true});
+        const barrier = ctx.control('barrier', 'Общий барьер', true, {check: true});
+        ctx.observe(() => {
+          if (!ctx.ready()) return;
+          ctx.controlInput('barrier').disabled = dep();
+          if (dep() && !barrier()) ctx.setControl('barrier', true);
+          const plan = barrierPlan(dep() || barrier());
+          fill(ctx.view, ...timedPlan(ctx, plan), dep()
+            ? caption('Барьер обязателен: каждому ядру нужны результаты первого этапа со всех ядер. Ожидание на барьере: 0 и 4 такта.')
+            : caption(barrier() ? 'Ожидание на общем барьере: 0 и 4 такта.' : 'Каждому ядру нужен только его собственный результат первого этапа.'));
+          ctx.record('Барьер между этапами', ['Зависимость между ядрами', 'Барьер', 'Время'],
+            [[dep() ? 'Есть' : 'Нет', dep() || barrier() ? 'Есть' : 'Нет', fmt(plan.time)]], `${dep()}-${barrier()}`);
+        });
+      }
+    },
+    {
+      title: 'Взаимная блокировка',
+      condition: 'Пошагово проверьте обмен сообщениями. Процесс A начинает с приёма. Подберите первый шаг процесса B, при котором оба сообщения будут доставлены.',
+      formula: '<span class="formula-line">Приём ждёт сообщения. Отправка завершается сразу</span>',
+      prediction: 'Что произойдёт, если оба процесса начнут с приёма?',
+      hint: 'Отправка одним процессом разблокирует приём другого. После первой передачи процессы меняются ролями.',
+      answers: [['first', 'Исправленный первый шаг B', [['receive', 'Приём'], ['send', 'Отправка']]]],
+      verify(a, ctx) {
+        return [{ok: ctx.getEvidence('deadlock') && ctx.getEvidence('delivered') && a.first === 'send',
+          tip: 'Дойдите до конца обоих пошаговых сценариев и сравните начальные действия B.'}];
+      },
+      mount: exchangeView
+    }
+  ]
+};
+
+// src/app.mjs
+
+const themes = [theme1, theme2, theme3, theme4, theme5];
+const storageKey = 'parallel-practicum-v1';
+const emptyState = () => ({version: 1, journal: 1, name: '', group: '', mode: 'guided', profiles: {}});
+let storageWorks = true;
+let state = emptyState();
+let activeScreen;
+let renderedRoute = '';
+const main = document.querySelector('#main');
+const dialog = document.querySelector('#data-dialog');
+
+function readTree(value, depth = 0) {
+  if (typeof value === 'string') return value.slice(0, 4000);
+  if (typeof value === 'boolean' || Number.isFinite(value) || value === null) return value;
+  if (depth >= 12) return null;
+  if (Array.isArray(value)) return value.slice(0, 140).map(item => readTree(item, depth + 1));
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value).slice(0, 140)
+      .filter(([key]) => key.length < 180 && !['__proto__', 'prototype', 'constructor'].includes(key))
+      .map(([key, item]) => [key, readTree(item, depth + 1)]));
+  }
+  return null;
+}
+function stateObject(value) {
+  if (!value || value.version !== 1 || !Number.isInteger(value.journal) || value.journal < 1 || value.journal > 9999
+    || !value.profiles || typeof value.profiles !== 'object' || Array.isArray(value.profiles)) {
+    throw new Error('Файл не является экспортом этого тренажёра.');
+  }
+  const clean = emptyState();
+  clean.journal = value.journal;
+  clean.name = typeof value.name === 'string' ? value.name.slice(0, 100) : '';
+  clean.group = typeof value.group === 'string' ? value.group.slice(0, 100) : '';
+  clean.mode = value.mode === 'free' ? 'free' : 'guided';
+  for (const [journal, exercises] of Object.entries(value.profiles).slice(0, 140)) {
+    if (!/^[1-9]\d{0,3}$/.test(journal) || !exercises || typeof exercises !== 'object') continue;
+    const profile = clean.profiles[journal] = {};
+    for (const [key, data] of Object.entries(exercises)) {
+      if (!/^[1-5]\/[1-5]$/.test(key) || !data || typeof data !== 'object') continue;
+      const task = blankTask();
+      for (const name of ['settings', 'answers', 'evidence', 'records', 'check']) {
+        const part = data[name];
+        if (part && typeof part === 'object' && !Array.isArray(part)) task[name] = readTree(part);
+      }
+      task.prediction = typeof data.prediction === 'string' ? data.prediction.slice(0, 4000) : '';
+      task.explanation = typeof data.explanation === 'string' ? data.explanation.slice(0, 4000) : '';
+      task.started = data.started === true;
+      profile[key] = task;
+    }
+  }
+  return clean;
+}
+function persist() {
+  try {
+    localStorage.setItem(storageKey, JSON.stringify(state));
+    storageWorks = true;
+  } catch {
+    storageWorks = false;
+  }
+}
+try {
+  const saved = localStorage.getItem(storageKey);
+  if (saved) {
+    try { state = stateObject(JSON.parse(saved)); } catch { state = emptyState(); }
+  }
+  persist();
+} catch {
+  storageWorks = false;
+}
+function blankTask() {
+  return {settings: {}, answers: {}, evidence: {}, records: {}, check: {}, prediction: '', explanation: '', started: false};
+}
+function progressOf(theme) {
+  const tasks = theme.tasks.filter(task => !task.additional);
+  const completed = tasks.filter((task, index) => state.profiles[state.journal]?.[`${theme.id}/${index + 1}`]?.check?.ok === true).length;
+  return {completed, total: tasks.length};
+}
+function route() {
+  const match = /^#([1-5])(?:\/([1-5]))?$/.exec(location.hash);
+  if (!match) return {};
+  const theme = themes[Number(match[1]) - 1];
+  return {theme, index: Math.min(theme.tasks.length, Number(match[2] || 1)) - 1};
+}
+function homeDiagram() {
+  const svg = vector('svg', {viewBox: '0 0 430 177', role: 'img', 'aria-label': 'Четыре независимые одинаковые задачи на одном и четырёх ядрах'});
+  const start = 85, laneWidth = 316, taskWidth = laneWidth / 4;
+  const colors = [tones.dark, '#35816b', '#5a9b87', '#27715d'];
+  for (let i = 0; i <= 4; i++) {
+    const x = start + i * taskWidth;
+    svg.append(vector('line', {x1: x, x2: x, y1: 11, y2: 144, stroke: '#c4dacd', 'stroke-dasharray': '3 4'}));
+    drawLabel(svg, x, 161, String(i), {'text-anchor': 'middle', 'font-size': 11});
+  }
+  const groups = [{text: '1 ядро', y: 16, lanes: 1}, {text: '4 ядра', y: 53, lanes: 4}];
+  for (const {text, y, lanes} of groups) {
+    drawLabel(svg, 0, y + 14, text, {'font-size': 12, 'font-weight': 670});
+    for (let lane = 0; lane < lanes; lane++) {
+      svg.append(vector('rect', {x: start, y: y + lane * 23, width: laneWidth, height: 18, rx: 4, fill: '#d8e8dd'}));
+    }
+    for (let i = 0; i < 4; i++) {
+      const x = start + (lanes === 1 ? i * taskWidth : 0);
+      const barY = y + (lanes === 1 ? 0 : i * 23);
+      svg.append(vector('rect', {x, y: barY, width: taskWidth - 4, height: 18, rx: 4, fill: colors[i]}));
+      drawLabel(svg, x + (taskWidth - 4) / 2, barY + 13, 'ABCD'[i], {'text-anchor': 'middle', style: 'fill:#fff', 'font-size': 10});
+    }
+  }
+  drawLabel(svg, 0, 161, 'Усл. время', {'font-size': 10});
+  return node('figure', {}, node('p', {class: 'hero-title'}, 'Одна очередь, четыре задачи'), svg,
+    node('figcaption', {}, 'На четырёх ядрах независимые задачи идут одновременно.'));
+}
+function showHome() {
+  const totals = themes.map(progressOf);
+  const complete = totals.reduce((sum, item) => sum + item.completed, 0);
+  const total = totals.reduce((sum, item) => sum + item.total, 0);
+  const cards = themes.map((theme, index) => {
+    const progress = totals[index];
+    return node('a', {class: 'topic-row', href: `#${theme.id}/1`},
+      node('span', {class: 'topic-number'}, String(theme.id).padStart(2, '0')),
+      node('div', {}, node('strong', {}, theme.title), node('span', {class: 'caption'}, theme.description)),
+      node('span', {class: 'topic-progress'}, progress.completed ? `${progress.completed} из ${progress.total}`
+        : theme.id >= 4 ? 'Практическая работа' : 'Короткий тренажёр'),
+      node('span', {class: 'arrow', 'aria-hidden': 'true'}, '→'));
+  });
+  main.replaceChildren(node('section', {class: 'hero'},
+    node('div', {}, node('p', {class: 'eyebrow'}, 'Интерактивный практикум'),
+      node('h1', {}, 'Параллельные', node('br'), 'вычисления'),
+      node('p', {class: 'lead'}, 'Распределяйте задачи между ядрами, исследуйте время кадра и постройте собственное изображение на рендер-ферме.')),
+    homeDiagram()),
+  node('section', {'aria-labelledby': 'topic-title'},
+    node('div', {class: 'topic-heading'}, node('h2', {id: 'topic-title'}, 'Темы'),
+      node('p', {class: 'muted'}, `Выполнено ${complete} из ${total}`)),
+    node('div', {class: 'topic-list'}, cards)));
+}
+
+function setupContext(theme, task, taskIndex, els, signal, data) {
+  const key = `${theme.id}/${taskIndex + 1}`;
+  const variant = variantsFor(state.journal);
+  const definitions = new Map();
+  let listener = () => {};
+  const ctx = {
+    ...els, variant, signal, memoryKey: `${state.journal}:${key}`,
+    ready: () => state.mode === 'free' || data.started,
+    setting(name, fallback) {
+      const saved = data.settings[name];
+      return Array.isArray(fallback) ? (Array.isArray(saved) ? saved : fallback) : saved ?? fallback;
+    },
+    set(name, value) { data.settings[name] = value; persist(); },
+    evidence(name, value) { data.evidence[name] = value; persist(); },
+    getEvidence: name => data.evidence[name],
+    record(label, headers, rows, key = label) {
+      const next = {label, headers, rows};
+      if (JSON.stringify(data.records[key]) === JSON.stringify(next)) return;
+      if (!(key in data.records) && Object.keys(data.records).length >= 25) delete data.records[Object.keys(data.records)[0]];
+      data.records[key] = next;
+      persist();
+    },
+    observe(next) { listener = next; },
+    draw() { listener(); },
+    controlInput(name) { return definitions.get(name).input; },
+    control(name, label, initial, spec, parent = els.controls) {
+      const stored = data.settings[name];
+      let value = initial;
+      let input, wrap, validity = () => true;
+      let valueLabel;
+      if (Array.isArray(spec)) {
+        const keys = spec.map(item => Array.isArray(item) ? item[0] : item);
+        if (keys.includes(stored)) value = stored;
+        input = selectBox(spec, value, raw => update(typeof initial === 'number' ? Number(raw) : raw));
+        wrap = fieldText(label, input);
+      } else if (spec.check) {
+        value = typeof stored === 'boolean' ? stored : initial;
+        input = node('input', {type: 'checkbox', checked: value, onchange: () => update(input.checked)});
+        wrap = node('label', {class: 'check'}, input, label);
+      } else {
+        const valid = candidate => Number.isFinite(candidate) && candidate >= spec.min && candidate <= spec.max
+          && (!spec.integer || Number.isInteger(candidate));
+        if (valid(stored)) value = stored;
+        input = node('input', spec.range ? {type: 'range', min: spec.min, max: spec.max, step: 1, value}
+          : {type: 'text', inputMode: spec.integer ? 'numeric' : 'decimal', value: fmt(value, 7).replace(/\s/g, '')});
+        if (spec.range) {
+          valueLabel = node('span', {class: 'field-value'}, ` · ${fmt(value)}${spec.suffix ?? ''}`);
+          wrap = fieldText(node('span', {}, label, valueLabel), input);
+          input.addEventListener('input', () => update(Number(input.value)));
+        } else {
+          wrap = fieldText(label, input);
+          validity = () => {
+            const candidate = numberOf(input.value);
+            input.setCustomValidity(valid(candidate) ? '' : `Введите ${spec.integer ? 'целое ' : ''}число от ${fmt(spec.min)} до ${fmt(spec.max)}.`);
+            input.toggleAttribute('aria-invalid', !valid(candidate));
+            return valid(candidate);
+          };
+          input.addEventListener('change', () => {
+            if (validity()) update(numberOf(input.value));
+            else input.reportValidity();
+          });
+          input.addEventListener('input', () => validity());
+          input.addEventListener('keydown', event => { if (event.key === 'Enter') input.blur(); });
+        }
+      }
+      input.dataset.setting = name;
+      function update(next, notify = true) {
+        value = next;
+        data.settings[name] = next;
+        if (valueLabel) valueLabel.textContent = ` · ${fmt(next)}${spec.suffix ?? ''}`;
+        persist();
+        if (notify) listener();
+      }
+      definitions.set(name, {input, set(next) {
+        if (spec.check) input.checked = next;
+        else input.value = typeof next === 'number' && !Array.isArray(spec) && !spec.range
+          ? fmt(next, 7).replace(/\s/g, '') : String(next);
+        validity();
+        update(next, false);
+      }, validity});
+      parent.append(wrap);
+      return () => value;
+    },
+    setControl(name, value) { definitions.get(name).set(value); },
+    resetControls(changes) {
+      Object.entries(changes).forEach(([name, value]) => ctx.setControl(name, value));
+      ctx.draw();
+    },
+    validateControls() {
+      for (const {validity, input} of definitions.values()) {
+        if (!input.disabled && !validity()) { input.reportValidity(); return false; }
+      }
+      return true;
+    },
+    lockControls(lock, except = []) {
+      if (lock) {
+        for (const input of els.controls.querySelectorAll('input, select, button')) {
+          if (except.includes(input)) continue;
+          input.dataset.previousDisabled = input.disabled ? 'yes' : 'no';
+          input.disabled = true;
+        }
+      } else {
+        for (const input of els.controls.querySelectorAll('[data-previous-disabled]')) {
+          input.disabled = input.dataset.previousDisabled === 'yes';
+          delete input.dataset.previousDisabled;
+        }
+      }
+    }
+  };
+  return ctx;
+}
+function exerciseView(theme, index, side, signal) {
+  const task = theme.tasks[index];
+  const profile = state.profiles[state.journal] ??= {};
+  const key = `${theme.id}/${index + 1}`;
+  const data = profile[key] ??= blankTask();
+  const controls = node('div', {class: 'controls'}, node('h3', {}, 'Управление'));
+  const view = node('div', {class: 'viz stack'});
+  const content = node('article', {class: 'exercise'});
+  const ctx = setupContext(theme, task, index, {controls, view}, signal, data);
+  const labelling = `${theme.id}.${index + 1} ${task.title}`;
+  const mode = node('div', {class: 'mode', role: 'group', 'aria-label': 'Режим работы'});
+  function switchMode(next) {
+    if (state.mode === next) return;
+    state.mode = next;
+    persist();
+    showRoute(false);
+    main.querySelector('.mode button[aria-pressed="true"]')?.focus();
+  }
+  for (const [value, label] of [['guided', 'Задание'], ['free', 'Свободный опыт']]) {
+    const pick = button(label, () => switchMode(value));
+    pick.setAttribute('aria-pressed', String(state.mode === value));
+    mode.append(pick);
+  }
+  const header = node('header', {}, node('div', {class: 'exercise-title'}, node('h2', {}, labelling), mode),
+    node('p', {class: 'lead'}, typeof task.condition === 'string' ? task.condition : task.condition(ctx)),
+    task.formula ? node('div', {class: 'formula', html: task.formula}) : null);
+  const predictionText = node('input', {type: 'text', name: 'prediction', value: data.prediction, maxLength: 900,
+    oninput: event => { data.prediction = event.target.value; persist(); }});
+  const prompt = fieldText(task.prediction, predictionText);
+  const recordedPrediction = node('details', {}, node('summary', {}, 'Прогноз сохранён'), prompt);
+  const prediction = node('section', {class: 'prediction'}, prompt);
+  const experiment = node('section', {class: 'experiment'}, controls, view);
+  const answer = node('section', {class: 'answer-area'});
+  const launch = button('Открыть опыт', () => {
+    if (!data.prediction.trim()) {
+      predictionText.setCustomValidity('Сначала запишите короткий прогноз.');
+      predictionText.reportValidity();
+      return;
+    }
+    data.started = true;
+    persist();
+    updateGate();
+    controls.querySelector('input, select, button')?.focus();
+  }, 'primary');
+  predictionText.addEventListener('input', () => predictionText.setCustomValidity(''));
+  predictionText.addEventListener('keydown', event => {
+    if (event.key === 'Enter' && !launch.hidden) { event.preventDefault(); launch.click(); }
+  });
+  prediction.append(launch);
+  content.append(header, prediction, experiment, answer);
+  function updateGate() {
+    prediction.hidden = state.mode === 'free';
+    launch.hidden = data.started;
+    prediction.classList.toggle('is-recorded', data.started);
+    if (data.started) {
+      recordedPrediction.append(prompt);
+      prediction.replaceChildren(recordedPrediction);
+    }
+    controls.inert = !ctx.ready();
+    answer.hidden = state.mode === 'free' || !ctx.ready();
+    if (ctx.ready()) ctx.draw();
+    else view.replaceChildren(node('div', {class: 'placeholder'}, 'Запишите прогноз, чтобы открыть модель.'));
+  }
+  task.mount(ctx);
+
+  const fields = node('div', {class: 'answer-grid'});
+  const feedback = node('div', {role: 'status', 'aria-live': 'polite'});
+  function showCheck() {
+    feedback.replaceChildren();
+    if (data.check?.ok) feedback.append(status('Проверка пройдена. Результат сохранён.'));
+    else if (Array.isArray(data.check?.tips) && data.check.tips.length) {
+      const tips = data.check.tips.filter(tip => typeof tip === 'string');
+      feedback.append(node('div', {class: 'status error'}, node('p', {}, 'Проверьте решение и повторите попытку.'),
+        node('ul', {}, tips.map(tip => node('li', {}, tip)))));
+    }
+  }
+  function changeAnswer(field, value) {
+    data.answers[field] = value;
+    if (Object.keys(data.check).length) {
+      data.check = {};
+      refreshSidebar(side, theme, index);
+      feedback.replaceChildren(caption('Ответ обновлён. Его можно проверить снова.'));
+    }
+    persist();
+  }
+  for (const [field, label, options] of task.answers) {
+    const initial = typeof data.answers[field] === 'string' ? data.answers[field] : '';
+    const input = options ? selectBox([['', 'Выберите ответ'], ...options], initial, value => changeAnswer(field, value))
+      : node('input', {type: 'text', inputMode: 'decimal', value: initial, maxLength: 70,
+        oninput: event => changeAnswer(field, event.target.value)});
+    input.dataset.answer = field;
+    fields.append(fieldText(label, input));
+  }
+  if (task.explanation) {
+    const wrap = fieldText(task.explanation, node('textarea', {value: data.explanation, maxLength: 4000, name: 'explanation',
+      oninput: event => { data.explanation = event.target.value; persist(); }}));
+    wrap.classList.add('wide');
+    fields.append(wrap, node('p', {class: 'caption wide'}, 'Текст сохраняется в отчёте для обсуждения с преподавателем.'));
+  }
+  const form = node('form', {class: 'answer-area', onsubmit: event => {
+    event.preventDefault();
+    if (!ctx.validateControls()) return;
+    const checks = task.verify(data.answers, ctx);
+    if (task.needsExplanation) checks.push({ok: data.explanation.trim().length > 0, tip: 'Добавьте краткое обоснование. Его содержание сохраняется для обсуждения.'});
+    data.check = {ok: checks.every(check => Boolean(check.ok)), tips: checks.filter(check => !check.ok && check.tip).map(check => check.tip)};
+    persist();
+    showCheck();
+    refreshSidebar(side, theme, index);
+  }}, fields, node('div', {class: 'button-row'}, node('button', {class: 'button primary', type: 'submit'}, 'Проверить задание')));
+  answer.append(node('h3', {}, 'Ответ'), node('details', {}, node('summary', {}, 'Подсказка'), caption(task.hint)), form, feedback);
+  showCheck();
+  return {content, activate: updateGate};
+}
+
+function refreshSidebar(side, theme, activeIndex) {
+  const items = theme.tasks.flatMap((task, index) => {
+    const key = `${theme.id}/${index + 1}`;
+    const passed = state.profiles[state.journal]?.[key]?.check?.ok === true;
+    const link = node('a', {href: `#${key}`, 'aria-current': index === activeIndex ? 'step' : undefined},
+      node('span', {class: 'side-index'}, `${theme.id}.${index + 1}`), task.title,
+      passed ? node('span', {class: 'passed-mark', 'aria-label': 'Пройдено'}, '✓') : null);
+    return task.additional ? [node('p', {class: 'side-label'}, 'Дополнительно'), link] : [link];
+  });
+  const actions = node('div', {class: 'side-actions'},
+    button('Скачать отчёт', () => exportReport(theme)), button('К списку тем', () => { location.hash = ''; }, 'subtle'));
+  side.replaceChildren(...items, actions);
+}
+function showRoute(focus = true) {
+  activeScreen?.abort();
+  activeScreen = new AbortController();
+  const {theme, index} = route();
+  renderedRoute = location.hash;
+  if (!theme) {
+    document.title = 'Параллельные вычисления';
+    showHome();
+  } else {
+    document.title = `${theme.title} · Параллельные вычисления`;
+    const variant = variantsFor(state.journal);
+    const v = theme.id === 4 ? variant.game : theme.id === 5 ? variant.render : variant.warmup;
+    const side = node('nav', {class: 'side', 'aria-label': 'Задания темы'});
+    refreshSidebar(side, theme, index);
+    const screen = exerciseView(theme, index, side, activeScreen.signal);
+    main.replaceChildren(node('nav', {class: 'crumb', 'aria-label': 'Путь к теме'},
+      node('a', {href: '#'}, 'Все темы'), node('span', {'aria-hidden': 'true'}, '/'), node('span', {}, `Тема ${theme.id} · вариант ${v}`)),
+    node('div', {class: 'theme-header'}, node('h1', {}, theme.title), node('p', {class: 'lead'}, theme.description)),
+    node('div', {class: 'theme-body'}, side, screen.content));
+    screen.activate();
+  }
+  if (focus) {
+    window.scrollTo(0, 0);
+    main.focus({preventScroll: true});
+  }
+}
+
+function markdown(value) {
+  if (typeof value === 'boolean') return value ? 'Да' : 'Нет';
+  if (!['string', 'number'].includes(typeof value)) return '—';
+  return String(value).replace(/[\r\n]+/g, ' ').replace(/[\\|`*_[\]<>#!]/g, '\\$&');
+}
+function reportTable(headers, rows) {
+  const line = columns => `| ${columns.map(markdown).join(' | ')} |`;
+  return [line(headers), line(headers.map(() => '---')), ...rows.map(line)];
+}
+function optionLabel(options, value) {
+  if (!options) return value;
+  const match = options.find(option => String(Array.isArray(option) ? option[0] : option) === value);
+  return Array.isArray(match) ? match[1] : value;
+}
+function exportReport(theme) {
+  const variant = variantsFor(state.journal);
+  const current = state.profiles[state.journal] ?? {};
+  const v = theme.id === 4 ? variant.game : theme.id === 5 ? variant.render : variant.warmup;
+  const lines = [`# ${theme.title}`, '', `Номер в журнале · ${state.journal}`, '', `Вариант · ${v}`];
+  if (state.name || state.group) lines.push('', [state.name, state.group].filter(Boolean).map(markdown).join(' · '));
+  theme.tasks.forEach((task, i) => {
+    const data = current[`${theme.id}/${i + 1}`] ?? blankTask();
+    lines.push('', `## ${theme.id}.${i + 1} ${task.title}`, '', data.check.ok ? 'Проверка пройдена.'
+      : data.check.ok === false ? 'Есть ошибки в последней проверке.' : 'Проверка ещё не выполнена.');
+    if (data.prediction) lines.push('', '**Прогноз**', '', markdown(data.prediction));
+    if (task.answers.length) lines.push('', ...reportTable(['Вопрос', 'Ответ'], task.answers.map(([id, label, options]) =>
+      [label, optionLabel(options, data.answers[id]) || '—'])));
+    if (data.explanation) lines.push('', '**Вывод студента**', '', markdown(data.explanation));
+    for (const record of Object.values(data.records)) {
+      if (!record || !Array.isArray(record.headers) || !Array.isArray(record.rows)) continue;
+      lines.push('', `### ${markdown(record.label)}`, '', ...reportTable(record.headers, record.rows.filter(Array.isArray)));
+    }
+  });
+  download(`otchet-tema-${theme.id}-variant-${v}.md`, lines.join('\n') + '\n', 'text/markdown;charset=utf-8');
+}
+
+function openData(message = '') {
+  const journal = node('input', {type: 'number', min: 1, max: 9999, step: 1, required: true, value: state.journal, name: 'journal'});
+  const name = node('input', {type: 'text', maxLength: 100, value: state.name, name: 'student', autocomplete: 'name'});
+  const group = node('input', {type: 'text', maxLength: 100, value: state.group, name: 'group'});
+  const file = node('input', {type: 'file', accept: '.json,application/json', hidden: true, 'aria-label': 'Файл прогресса'});
+  const feedback = node('div', {role: 'status'});
+  const values = () => {
+    const variant = variantsFor(Number(journal.value) || 1);
+    return `Работа 4 · вариант ${variant.game}. Работа 5 · вариант ${variant.render}.`;
+  };
+  const variations = caption(values());
+  journal.addEventListener('input', () => { variations.textContent = values(); });
+  const form = node('form', {class: 'stack', onsubmit: event => {
+    event.preventDefault();
+    state.journal = Number(journal.value);
+    state.name = name.value.trim();
+    state.group = group.value.trim();
+    persist();
+    dialog.close();
+    showRoute(false);
+  }},
+  fieldText('Номер в журнале', journal), node('p', {class: 'caption'}, 'Для каждого номера сохраняется отдельный набор заданий и ответов.'), variations,
+  fieldText('Имя для отчёта, по желанию', name), fieldText('Группа, по желанию', group),
+  buttons(node('button', {class: 'button primary', type: 'submit'}, 'Сохранить')));
+  file.addEventListener('change', async () => {
+    const selected = file.files[0];
+    if (!selected) return;
+    try {
+      if (selected.size > 5_000_000) throw new Error('Файл превышает 5 МБ.');
+      const imported = stateObject(JSON.parse(await selected.text()));
+      for (const [number, tasks] of Object.entries(imported.profiles)) {
+        state.profiles[number] = {...state.profiles[number], ...tasks};
+      }
+      Object.assign(state, {journal: imported.journal, name: imported.name, group: imported.group, mode: imported.mode});
+      persist();
+      showRoute(false);
+      openData('Данные из файла загружены.');
+    } catch (error) {
+      feedback.replaceChildren(status(error instanceof SyntaxError ? 'Файл не удаётся прочитать как JSON.' : error.message, true));
+    }
+    file.value = '';
+  });
+  dialog.replaceChildren(node('div', {class: 'stack'},
+    node('div', {class: 'dialog-title'}, node('h2', {id: 'data-title'}, 'Вариант и данные'), button('Закрыть', () => dialog.close(), 'subtle')),
+    form,
+    caption(storageWorks ? 'Прогресс сохраняется в этом браузере. Для переноса используйте JSON.'
+      : 'Браузер заблокировал локальное сохранение. Выгрузите JSON перед закрытием страницы.'),
+    buttons(button('Экспорт JSON', () => download('parallel-progress.json', JSON.stringify(state, null, 2), 'application/json')),
+      button('Импорт JSON', () => file.click())), file, feedback));
+  if (message) feedback.append(status(message));
+  if (!dialog.open) dialog.showModal();
+}
+document.querySelector('#data-button').addEventListener('click', () => openData());
+document.querySelector('.skip').addEventListener('click', event => { event.preventDefault(); main.focus(); });
+window.addEventListener('hashchange', () => { if (location.hash !== renderedRoute) showRoute(); });
+showRoute(false);
+</script>
+</body>
+</html>
