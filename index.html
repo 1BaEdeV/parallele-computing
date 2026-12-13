@@ -242,9 +242,10 @@ function frame(n, [s, p, h]) {
   const parallel = p / n;
   const overhead = h * (n - 1);
   const time = s + parallel + overhead;
-  const speedup = (s + p) / time;
-  return {n, serial: s, parallel, overhead, time, fps: 1000 / time,
-    speedup, efficiency: speedup / n, cost: n * time, ratio: overhead / (s + parallel)};
+  const speedup = time > 0 ? (s + p) / time : null;
+  return {n, serial: s, parallel, overhead, time, fps: time > 0 ? 1000 / time : null,
+    speedup, efficiency: speedup === null ? null : speedup / n, cost: n * time,
+    ratio: s + parallel > 0 ? overhead / (s + parallel) : null};
 }
 function amdahl(n, fraction) {
   return 1 / (fraction + (1 - fraction) / n);
@@ -265,11 +266,11 @@ function configurations(parameters, fps) {
   });
   return {points, fastest, allowed};
 }
-function world(n, fps, objects = 0) {
+function world(n, fps, objects = 0, {q = .025, h = .4} = {}) {
   const budget = 1000 / fps;
-  const base = 3 + 0.4 * (n - 1);
-  const capacity = Math.max(0, Math.floor(n * (budget - base) / 0.025 + modelEpsilon));
-  const time = base + 0.025 * objects / n;
+  const base = 3 + h * (n - 1);
+  const capacity = Math.max(0, Math.floor(n * (budget - base) / q + modelEpsilon));
+  const time = base + q * objects / n;
   return {capacity, time, fits: time <= budget + modelEpsilon, baselineFits: base <= budget + modelEpsilon};
 }
 
@@ -284,14 +285,14 @@ function makeTiles(width, height, size) {
 }
 
 // Self-contained so the exact same kernel can run inside a Blob worker.
-function mandelTile(tile, width, height, limit) {
+function mandelTile(tile, width, height, limit, area = [-2.2, -1.2, 3.2, 2.4]) {
   const pixels = new Uint16Array(tile.w * tile.h);
   let work = 0;
   let index = 0;
   for (let y = tile.y; y < tile.y + tile.h; y++) {
-    const cy = -1.2 + 2.4 * y / Math.max(1, height - 1);
+    const cy = area[1] + area[3] * y / Math.max(1, height - 1);
     for (let x = tile.x; x < tile.x + tile.w; x++) {
-      const cx = -2.2 + 3.2 * x / Math.max(1, width - 1);
+      const cx = area[0] + area[2] * x / Math.max(1, width - 1);
       let re = 0;
       let im = 0;
       let k = 0;
@@ -491,6 +492,281 @@ function optimalPlanTime(jobs, workers) {
   return best;
 }
 
+// src/lab-models.mjs
+
+const releaseScenes = [
+  {name: 'Обычная игра', parameters: [8, 40, .6]},
+  {name: 'Массовое столкновение', parameters: [8, 56, .6]},
+  {name: 'Сложная логика', parameters: [12, 32, .6]}
+];
+const changes = [
+  {bit: 1, name: 'Сократить последовательный этап', effect: 's − 5 мс', cost: 4},
+  {bit: 2, name: 'Оптимизировать расчёт объектов', effect: 'p / 2', cost: 4},
+  {bit: 4, name: 'Сократить затраты на обмен', effect: 'h / 2', cost: 2}
+];
+const releaseBudget = 6;
+const frameBudget = 1000 / 60;
+
+function changeCost(mask) {
+  return changes.reduce((sum, step) => sum + (mask & step.bit ? step.cost : 0), 0);
+}
+function validBuild(mask) {
+  return Number.isInteger(mask) && mask >= 0 && mask < 8 && changeCost(mask) <= releaseBudget;
+}
+function partsAfter([s, p, h], mask) {
+  return [mask & 1 ? Math.max(0, s - 5) : s, mask & 2 ? p / 2 : p, mask & 4 ? h / 2 : h];
+}
+function releaseTrial(mask, cores) {
+  if (!validBuild(mask) || !configCounts.includes(cores)) return null;
+  const scenes = releaseScenes.map(({name, parameters}) => ({
+    name, before: frame(cores, parameters), after: frame(cores, partsAfter(parameters, mask))
+  }));
+  const time = Math.max(...scenes.map(scene => scene.after.time));
+  return {mask, cores, scenes, time, cost: cores * time, budget: changeCost(mask), meets: time <= frameBudget + modelEpsilon};
+}
+function releaseRank(a, b) {
+  return Math.abs(a.cost - b.cost) > modelEpsilon ? a.cost - b.cost : a.budget - b.budget || a.time - b.time;
+}
+function releaseChoices() {
+  return Array.from({length: 8}, (_, mask) => mask).filter(validBuild)
+    .flatMap(mask => configCounts.map(n => releaseTrial(mask, n))).sort(releaseRank);
+}
+function worldScan(fps, objectCount, parameters) {
+  const values = coreCounts.map(n => ({...world(n, fps, objectCount, parameters), n}));
+  return {values, first: values.find(item => item.fits), peak: values.reduce((a, b) => a.capacity >= b.capacity ? a : b)};
+}
+const farmStrategies = [['static', 'Статическая'], ['dynamic', 'Динамическая'], ['heavy', 'Тяжёлые сначала']];
+const orderTileSizes = [40, 80, 160];
+const orderFee = .3;
+function rentalNodes(count, fast = 0) {
+  if (!Number.isInteger(count) || count < 2 || count > 8 || !Number.isInteger(fast) ||
+    fast < 0 || fast > Math.min(2, count)) return [];
+  return Array.from({length: count}, (_, id) => ({id, speed: id < fast ? 2 : 1, tariff: id < fast ? 3 : 1}));
+}
+function durationOn(job, worker, fee) {
+  return job.work / (100000 * worker.speed) + fee;
+}
+function preferFirst(ends, nodes) {
+  let index = 0;
+  for (let i = 1; i < ends.length; i++) {
+    if (ends[i] < ends[index] - modelEpsilon ||
+      (Math.abs(ends[i] - ends[index]) <= modelEpsilon && nodes[i].id < nodes[index].id)) index = i;
+  }
+  return index;
+}
+function manualIndices(jobs, nodes, manual) {
+  if (!Array.isArray(manual) || manual.length !== nodes.length || manual.some(lane => !Array.isArray(lane))) return null;
+  const known = new Set(jobs.map(job => job.id));
+  const flat = manual.flat();
+  return flat.length === jobs.length && new Set(flat).size === jobs.length && flat.every(id => known.has(id)) ? manual : null;
+}
+
+function farmPlan(jobs, nodes, strategy, fee, options = {}) {
+  if (!nodes.length || !Number.isFinite(fee) || fee < 0) return null;
+  const lanes = nodes.map(() => []);
+  const starts = options.starts ?? nodes.map(() => 0);
+  const ends = [...starts];
+  function assign(lane, job) {
+    const start = ends[lane];
+    const end = start + durationOn(job, nodes[lane], fee);
+    ends[lane] = end;
+    lanes[lane].push({...job, start, end, node: nodes[lane].id});
+  }
+  if (strategy === 'manual') {
+    const orders = manualIndices(jobs, nodes, options.manual);
+    if (!orders) return null;
+    const byId = new Map(jobs.map(job => [job.id, job]));
+    orders.forEach((lane, i) => lane.forEach(id => assign(i, byId.get(id))));
+  } else if (strategy === 'static') {
+    const size = Math.floor(jobs.length / nodes.length);
+    let offset = 0;
+    for (let i = 0; i < nodes.length; i++) {
+      const count = size + Number(i < jobs.length % nodes.length);
+      jobs.slice(offset, offset + count).forEach(job => assign(i, job));
+      offset += count;
+    }
+  } else {
+    const queue = strategy === 'heavy' ? [...jobs].sort((a, b) => b.work - a.work || a.id - b.id) : jobs;
+    for (const job of queue) assign(preferFirst(ends, nodes), job);
+  }
+  const time = Math.max(...ends);
+  const busy = lanes.map(lane => lane.reduce((sum, job) => sum + job.end - job.start, 0));
+  return {nodes, lanes, time, busy, idle: busy.map((value, i) => time - starts[i] - value),
+    cost: time * nodes.reduce((sum, worker) => sum + worker.tariff, 0)};
+}
+function farmOrders(plan) {
+  return plan.lanes.map(lane => lane.map(job => job.id));
+}
+function moveFarmJob(orders, id, lane, position = orders[lane].length) {
+  const moved = orders.map(queue => queue.filter(job => job !== id));
+  moved[lane].splice(Math.min(position, moved[lane].length), 0, id);
+  return moved;
+}
+function dispatchedPlan(jobs, nodes, fee, orders, clock = 0, previous) {
+  if (!manualIndices(jobs, nodes, orders)) return null;
+  if (!previous || clock <= 0) return farmPlan(jobs, nodes, 'manual', fee, {manual: orders});
+  const locked = previous.lanes.map(lane => lane.filter(job => job.start <= clock + modelEpsilon));
+  const reserved = new Set(locked.flat().map(job => job.id));
+  const remaining = jobs.filter(job => !reserved.has(job.id));
+  const starts = locked.map(lane => Math.max(clock, lane.at(-1)?.end ?? clock));
+  const pending = orders.map(queue => queue.filter(id => !reserved.has(id)));
+  const next = farmPlan(remaining, nodes, 'manual', fee, {manual: pending, starts});
+  const lanes = locked.map((lane, index) => [...lane, ...next.lanes[index]]);
+  const busy = lanes.map(lane => lane.reduce((sum, job) => sum + job.end - job.start, 0));
+  return {...next, lanes, busy, idle: busy.map(value => next.time - value)};
+}
+
+function enumerateFarms(maps, fee = orderFee, maximum = 8) {
+  const results = [];
+  for (const tile of orderTileSizes) {
+    for (let count = 2; count <= maximum; count++) {
+      for (let fast = 0; fast <= Math.min(2, count); fast++) {
+        const nodes = rentalNodes(count, fast);
+        for (const [strategy] of farmStrategies) {
+          const {time, cost} = farmPlan(maps.get(tile), nodes, strategy, fee);
+          results.push({tile, count, fast, strategy, time, cost});
+        }
+      }
+    }
+  }
+  return results;
+}
+function farmFrontier(results) {
+  let lowestCost = Infinity;
+  return [...results].sort((a, b) => a.time - b.time || a.cost - b.cost).filter(item => {
+    if (item.cost >= lowestCost - modelEpsilon) return false;
+    lowestCost = item.cost;
+    return true;
+  });
+}
+function chooseOrderLimits(results) {
+  const byTime = [...results].sort((a, b) => a.time - b.time);
+  let choice;
+  for (let i = Math.floor(byTime.length * .4); i < byTime.length - 1; i++) {
+    const deadline = Math.ceil(byTime[i].time * 100) / 100;
+    const inTime = byTime.filter(item => item.time <= deadline + modelEpsilon).sort((a, b) => a.cost - b.cost);
+    if (inTime.length === byTime.length || inTime.length < 3) continue;
+    const high = inTime.at(-1).cost;
+    for (let j = Math.floor(inTime.length / 2); j > 0; j--) {
+      const budget = Math.ceil(inTime[j].cost * 100) / 100;
+      if (budget >= high - modelEpsilon || inTime[j].cost <= inTime[0].cost + modelEpsilon) continue;
+      choice = {deadline, budget};
+      break;
+    }
+    if (choice) return choice;
+  }
+  return null;
+}
+function farmMeets(plan, limits) {
+  return plan.time <= limits.deadline + modelEpsilon && plan.cost <= limits.budget + modelEpsilon;
+}
+function jobsFromRender(result) {
+  return result.work.map((work, id) => ({id, work}));
+}
+function groupFarmJobs(jobs, count = 10) {
+  const groups = Array.from({length: Math.min(count, jobs.length)}, (_, id) => ({id, work: 0, tiles: []}));
+  jobs.forEach((job, i) => {
+    const group = groups[Math.floor(i * groups.length / jobs.length)];
+    group.work += job.work;
+    group.tiles.push(job.id);
+  });
+  return groups;
+}
+
+function tileLedger(ids) {
+  const attempts = new Map(ids.map(id => [id, 0]));
+  const accepted = new Set();
+  const active = new Set();
+  return {
+    accepted,
+    issue(id) {
+      if (!attempts.has(id) || accepted.has(id)) return null;
+      const attempt = attempts.get(id) + 1;
+      attempts.set(id, attempt);
+      active.add(id);
+      return attempt;
+    },
+    revoke(id) { active.delete(id); },
+    accept(id, attempt) {
+      if (!active.has(id) || attempts.get(id) !== attempt) return false;
+      active.delete(id);
+      accepted.add(id);
+      return true;
+    }
+  };
+}
+function farmFailure(jobs, initial, fee, fraction, policy, manual, stopAll = false) {
+  if (initial.nodes.length < 2) return null;
+  const failure = initial.time * fraction;
+  const active = lane => lane.find(job => job.start < failure - modelEpsilon && job.end > failure + modelEpsilon);
+  const failed = initial.lanes.findIndex(active);
+  const removed = failed === -1 ? 0 : failed;
+  const survivors = initial.nodes.filter((_, lane) => lane !== removed);
+  const ledger = tileLedger(jobs.map(job => job.id));
+  const completed = new Set();
+  const interrupted = [];
+  const continuing = [];
+  const lanes = initial.lanes.map((lane, index) => {
+    const done = lane.filter(job => job.end <= failure + modelEpsilon);
+    done.forEach(job => {
+      completed.add(job.id);
+      ledger.accept(job.id, ledger.issue(job.id));
+    });
+    const running = active(lane);
+    if (!running) return done;
+    const attempt = ledger.issue(running.id);
+    if (index === removed || stopAll) {
+      ledger.revoke(running.id);
+      const workLost = Math.max(0, failure - running.start - fee) * initial.nodes[index].speed * 100000;
+      interrupted.push({...running, attempt, workLost});
+      return [...done, {...running, end: failure, interrupted: true, attempt}];
+    }
+    continuing.push({...running, attempt});
+    return [...done, {...running, attempt}];
+  });
+  const held = new Set(continuing.map(job => job.id));
+  const remaining = jobs.filter(job => !completed.has(job.id) && !held.has(job.id));
+  const starts = survivors.map(worker => Math.max(failure, lanes[initial.nodes.indexOf(worker)].at(-1)?.end ?? failure));
+  const scheduled = farmPlan(remaining, survivors, policy, fee, {starts, manual});
+  const restart = farmPlan(jobs, survivors, policy === 'manual' ? 'heavy' : policy, fee);
+  const rejected = [];
+  const reassignments = [];
+  if (scheduled) {
+    const outdated = new Map(interrupted.map(job => [job.id, job]));
+    scheduled.lanes.forEach((lane, i) => {
+      const originalIndex = initial.nodes.indexOf(survivors[i]);
+      lanes[originalIndex].push(...lane.map(job => {
+        const attempt = ledger.issue(job.id);
+        const old = outdated.get(job.id);
+        if (old) {
+          if (!ledger.accept(job.id, old.attempt)) rejected.push(job.id);
+          reassignments.push({id: job.id, previous: old.attempt, attempt, from: old.node, to: job.node});
+        }
+        ledger.accept(job.id, attempt);
+        return {...job, attempt};
+      }));
+    });
+    continuing.forEach(job => ledger.accept(job.id, job.attempt));
+  }
+  const time = scheduled?.time ?? failure;
+  const idle = lanes.map((lane, i) => Math.max(0, (i === removed ? failure : time) - lane.reduce((sum, job) => sum + job.end - job.start, 0)));
+  return {failure, removed, survivors, lanes, idle, completed, interrupted, continuing, remaining,
+    rejected, reassignments, accepted: ledger.accepted, time, restartTime: failure + restart.time, valid: Boolean(scheduled)};
+}
+function stitchPlannedTiles(original, accepted, width, reference) {
+  if (accepted.size !== original.tiles.length || original.tiles.some(tile => !accepted.has(tile.id))) return null;
+  const assembled = new Uint16Array(original.image.length);
+  for (const tile of original.tiles) {
+    const rows = new Uint16Array(tile.w * tile.h);
+    for (let row = 0; row < tile.h; row++) {
+      const offset = (tile.y + row) * width + tile.x;
+      rows.set(original.image.subarray(offset, offset + tile.w), row * tile.w);
+    }
+    copyTile(assembled, width, tile, rows);
+  }
+  return {image: assembled, equal: equalPixels(assembled, reference)};
+}
+
 // src/variants.mjs
 const engineVariants = [[3, 40, 0.6], [4, 36, 0.4], [5, 30, 0.35], [2, 48, 0.5]];
 const imageVariants = [[800, 600, 100], [960, 540, 100], [640, 640, 140]];
@@ -530,31 +806,37 @@ function nextTurn(signal) {
 }
 function workerSource() {
   return `${mandelTile.toString()}
-self.onmessage = ({data: {tile, width, height, limit}}) => {
-  const {pixels, work} = mandelTile(tile, width, height, limit);
+self.onmessage = ({data: {tile, width, height, limit, area}}) => {
+  const {pixels, work} = mandelTile(tile, width, height, limit, area);
   self.postMessage({id: tile.id, pixels, work}, [pixels.buffer]);
 };`;
 }
 async function renderPixels(settings, count, signal, notify = () => {}) {
   const started = performance.now();
-  const {width, height, limit} = settings;
+  const {width, height, limit, area} = settings;
   const tiles = makeTiles(width, height, settings.tile);
   const image = new Uint16Array(width * height);
   const work = new Array(tiles.length);
   let complete = 0;
-  function collect(tile, pixels, updates) {
+  let uiTime = 0;
+  function emit(event) {
+    const start = performance.now();
+    notify({...event, complete, total: tiles.length});
+    uiTime += performance.now() - start;
+  }
+  function collect(tile, worker, pixels, updates) {
     copyTile(image, width, tile, pixels);
     work[tile.id] = updates;
     complete++;
-    notify({tile, pixels, complete, total: tiles.length});
+    emit({tile, worker, pixels, updates, phase: 'done'});
   }
   if (signal.aborted) throw abortError();
   if (count === 0) {
     let lastYield = performance.now();
     for (const tile of tiles) {
-      notify({tile, complete, total: tiles.length});
-      const {pixels, work: updates} = mandelTile(tile, width, height, limit);
-      collect(tile, pixels, updates);
+      emit({tile, worker: 1, phase: 'running'});
+      const {pixels, work: updates} = mandelTile(tile, width, height, limit, area);
+      collect(tile, 1, pixels, updates);
       if (performance.now() - lastYield >= 12) {
         await nextTurn(signal);
         lastYield = performance.now();
@@ -578,29 +860,35 @@ async function renderPixels(settings, count, signal, notify = () => {}) {
       function cancel() {
         close(abortError());
       }
-      function next(worker) {
-        const tile = tiles[cursor++];
-        if (!tile) return;
-        notify({tile, complete, total: tiles.length});
-        worker.postMessage({tile, width, height, limit});
-      }
       signal.addEventListener('abort', cancel, {once: true});
       try {
         source = URL.createObjectURL(new Blob([workerSource()], {type: 'text/javascript'}));
-        for (let i = 0; i < count; i++) {
+        for (let i = 1; i <= count; i++) {
           const worker = new Worker(source);
           pool.push(worker);
+          let assigned;
+          function next() {
+            assigned = tiles[cursor++];
+            if (!assigned) return;
+            emit({tile: assigned, worker: i, phase: 'running'});
+            worker.postMessage({tile: assigned, width, height, limit, area});
+          }
           worker.onmessage = ({data}) => {
-            collect(tiles[data.id], data.pixels, data.work);
+            if (closed || signal.aborted) return;
+            if (!assigned || data.id !== assigned.id) {
+              close(new Error('Работник вернул результат для другого тайла.'));
+              return;
+            }
+            collect(assigned, i, data.pixels, data.work);
             if (complete === tiles.length) close();
-            else next(worker);
+            else next();
           };
           worker.onerror = event => {
             event.preventDefault();
             close(new Error('Web Workers не запустились в этом браузере.'));
           };
           worker.onmessageerror = () => close(new Error('Не удалось получить результат работника.'));
-          next(worker);
+          next();
         }
       } catch {
         close(new Error('Web Workers не запустились в этом браузере.'));
@@ -608,31 +896,42 @@ async function renderPixels(settings, count, signal, notify = () => {}) {
     });
   }
   if (signal.aborted) throw abortError();
-  return {image, work, tiles, seconds: (performance.now() - started) / 1000};
+  return {image, work, tiles, seconds: Math.max(0, performance.now() - started - uiTime) / 1000};
 }
-
-async function benchmarkPixels(settings, signal, progress, onRow) {
-  const modes = [0, 1, 2, 4, 8];
-  let reference;
+function pixelDifferences(first, second) {
+  let wrong = Math.abs(first.length - second.length);
+  for (let i = 0; i < Math.min(first.length, second.length); i++) if (first[i] !== second[i]) wrong++;
+  return wrong;
+}
+async function benchmarkPixels(settings, signal, progress, onRow, {modes = [0, 1, 2, 4, 8], reference} = {}) {
   let base;
-  for (const count of modes) {
+  let unavailable = false;
+  for (const [index, count] of modes.entries()) {
     const samples = [];
+    let differences = 0;
     for (let run = 1; run <= 3; run++) {
       const prefix = count ? `Пул × ${count}` : 'Последовательно';
-      progress(`${prefix} · запуск ${run} из 3`, ((modes.indexOf(count) * 3 + run - 1) / 15));
+      progress(`${prefix} · запуск ${run} из 3`, (index * 3 + run - 1) / (modes.length * 3));
       await nextTurn(signal);
-      const measured = await renderPixels(settings, count, signal, ({complete, total}) => {
-        progress(`${prefix} · запуск ${run} из 3`, (modes.indexOf(count) * 3 + run - 1 + complete / total) / 15);
-      });
-      if (!reference) reference = measured.image;
-      if (!equalPixels(reference, measured.image)) throw new Error('Массив итераций отличается от эталона.');
+      let measured;
+      try {
+        measured = await renderPixels(settings, count, signal);
+      } catch (error) {
+        if (!count || error.name === 'AbortError' || !error.message.includes('Web Workers')) throw error;
+        unavailable = true;
+        break;
+      }
+      reference ??= measured.image;
+      differences = Math.max(differences, pixelDifferences(reference, measured.image));
       samples.push(measured.seconds);
     }
+    if (unavailable) break;
     const time = median(samples);
     if (count === 0) base = time;
-    const speedup = base / time;
-    onRow({count, time, speedup, efficiency: speedup / (count || 1), samples});
+    const speedup = time > 0 && base > 0 ? base / time : null;
+    onRow({count, time, speedup, efficiency: speedup === null ? null : speedup / (count || 1), samples, differences});
   }
+  return {unavailable};
 }
 
 // src/ui.mjs
@@ -715,13 +1014,13 @@ function drawLabel(svg, x, y, text, attrs = {}) {
 function figure(svg, description) {
   return node('figure', {class: 'plot'}, svg, description ? node('figcaption', {}, description) : null);
 }
-function xyPlot({series, xTitle, yTitle, marker, rule, scatter = false, xMin, yMin = 0, xTicks, yMax}) {
+function xyPlot({series, xTitle, yTitle, marker, rule, costRule, scatter = false, xMin, yMin = 0, xTicks, yMax}) {
   const width = 560;
   const height = 232;
   const left = 54, right = 21, top = 26, bottom = 49;
   const points = series.flatMap(line => line.data);
-  const xStart = xMin ?? Math.min(...points.map(point => point.x));
-  const xEnd = Math.max(xStart + 1, ...points.map(point => point.x));
+  const xStart = xMin ?? Math.min(costRule?.value ?? Infinity, ...points.map(point => point.x));
+  const xEnd = Math.max(xStart + 1, costRule?.value ?? xStart, ...points.map(point => point.x));
   const peak = Math.max(yMin, rule?.value ?? yMin, ...points.map(point => point.y));
   const yEnd = yMax ?? (peak > yMin ? yMin + (peak - yMin) * 1.08 : yMin + 1);
   const plotBottom = height - bottom;
@@ -744,19 +1043,31 @@ function xyPlot({series, xTitle, yTitle, marker, rule, scatter = false, xMin, yM
     svg.append(vector('line', {x1: left, x2: width - right, y1: y, y2: y, stroke: tones.notice, 'stroke-dasharray': '5 4'}));
     drawLabel(svg, width - right - 4, y - 5, rule.label, {'text-anchor': 'end', style: `fill:${tones.notice}`});
   }
+  if (costRule) {
+    const x = X(costRule.value);
+    svg.append(vector('line', {x1: x, x2: x, y1: top, y2: plotBottom, stroke: tones.notice, 'stroke-dasharray': '2 4'}));
+    drawLabel(svg, x - 5, top + 13, costRule.label, {'text-anchor': 'end', style: `fill:${tones.notice}`});
+  }
+  const printed = [];
   for (const [index, line] of series.entries()) {
     const color = line.color ?? seriesColors[index % seriesColors.length];
-    if (!scatter) {
+    if (!scatter && !line.pointsOnly) {
       svg.append(vector('polyline', {points: line.data.map(point => `${X(point.x)},${Y(point.y)}`).join(' '),
         fill: 'none', stroke: color, 'stroke-width': 2.5, 'stroke-dasharray': line.dash ?? ''}));
     }
     for (const point of line.data) {
       const selected = marker !== undefined && point.x === marker;
-      if (!scatter && !selected) continue;
+      if (!scatter && !selected && !line.pointsOnly) continue;
       const dot = vector('circle', {cx: X(point.x), cy: Y(point.y), r: selected ? 5 : 4, fill: color, stroke: '#fff', 'stroke-width': 1.4});
       dot.append(vector('title', {}, `${point.label ?? line.name}: ${fmt(point.x)}, ${fmt(point.y)}`));
       svg.append(dot);
-      if (scatter && point.label) drawLabel(svg, X(point.x) + 6, Y(point.y) - 7, point.label);
+      if (scatter && point.label) {
+        const x = X(point.x), y = Y(point.y);
+        if (!printed.some(([a, b]) => Math.abs(x - a) < 18 && Math.abs(y - b) < 13)) {
+          printed.push([x, y]);
+          drawLabel(svg, x + 6, y - 7, point.label);
+        }
+      }
     }
   }
   drawLabel(svg, left, 16, yTitle);
@@ -781,7 +1092,7 @@ function timelineView(lanes, time, options = {}) {
   const events = new Set([0, time]);
   lanes.forEach((lane, index) => {
     const y = top + laneHeight * index;
-    drawLabel(svg, 1, y + 15, `${options.unit ?? 'Узел'} ${index + 1}`);
+    drawLabel(svg, 1, y + 15, options.labels?.[index] ?? `${options.unit ?? 'Узел'} ${index + 1}`);
     svg.append(vector('rect', {x: left, y: y + 2, width: width - left - right, height: 19, rx: 2, fill: tones.wash}));
     lane.forEach(job => {
       const color = job.interrupted ? tones.notice : job.color ?? seriesColors[hashColor(job.id) % seriesColors.length];
@@ -803,9 +1114,11 @@ function timelineView(lanes, time, options = {}) {
   });
   if (options.failure !== undefined) {
     events.add(options.failure);
-    const x = X(options.failure);
+  }
+  if (options.marker !== undefined || options.failure !== undefined) {
+    const x = X(options.marker?.value ?? options.failure);
     svg.append(vector('line', {x1: x, x2: x, y1: 9, y2: bottom, stroke: tones.notice, 'stroke-width': 2, 'stroke-dasharray': '5 3'}));
-    drawLabel(svg, x + (x > width - 58 ? -4 : 4), 11, 'Сбой', {'text-anchor': x > width - 58 ? 'end' : 'start'});
+    drawLabel(svg, x + (x > width - 58 ? -4 : 4), 11, options.marker?.label ?? 'Сбой', {'text-anchor': x > width - 58 ? 'end' : 'start'});
   }
   drawLabel(svg, width - right, bottom + 36, options.axis ?? 'Условное время', {'text-anchor': 'end'});
   const cursor = vector('line', {y1: top, y2: bottom, stroke: tones.navy, 'stroke-width': 1.3});
@@ -820,7 +1133,7 @@ function timelineView(lanes, time, options = {}) {
       if (label) label.style.visibility = value >= job.end ? 'visible' : 'hidden';
     }
     options.onFrame?.(value);
-  }, {full: true, signal: options.signal});
+  }, {full: options.full ?? true, start: options.start, signal: options.signal});
   plot.append(play);
   return plot;
 }
@@ -828,9 +1141,9 @@ function hashColor(id) {
   return typeof id === 'number' ? id : [...String(id)].reduce((sum, ch) => sum + ch.charCodeAt(0), 0);
 }
 
-function playback(total, eventTimes, draw, {full = false, signal} = {}) {
+function playback(total, eventTimes, draw, {full = false, start, signal} = {}) {
   const events = [...new Set(eventTimes)].sort((a, b) => a - b);
-  let value = full ? total : 0;
+  let value = start ?? (full ? total : 0);
   let previous = 0;
   let running = 0;
   const play = button('Старт', () => {
@@ -885,147 +1198,487 @@ function fill(parent, ...children) {
 
 // src/game.mjs
 
-const gameTicks = [1, 8, 16, 24, 32];
-const gameAxes = {xTitle: 'Число ядер', xTicks: gameTicks};
-const optimizationChoices = [['serial', 'Сократить последовательный этап (s)'], ['parallel', 'Сократить параллельный этап (p)']];
-const yesNo = [['yes', 'Да'], ['no', 'Нет']];
-const gameRatio = '<span class="frac"><span>S(n)</span><span>n</span></span>';
+const gameAxes = {xTitle: 'Число ядер', xTicks: [1, 8, 16, 24, 32]};
+const stagesOfFrame = [['s', 'Последовательно', tones.navy], ['p', 'Параллельно', tones.primary], ['h', 'Обмен', tones.steel]];
+const engineHeads = ['Ядра', 'Мс', 'FPS', 'S', 'E', 'C, ядро·мс', 'K'];
 const frameFormula = '<span class="formula-line">T(n) = s + <span class="frac"><span>p</span><span>n</span></span> + h(n − 1)</span>';
-const frameMetrics = '<span class="formula-line">S(n) = <span class="frac"><span>T(1)</span><span>T(n)</span></span></span>'
-  + `<span class="formula-line">E(n) = ${gameRatio}</span>`;
+const frameMetrics = '<span class="formula-line">S(n) = T(1) / T(n)</span><span class="formula-line">E(n) = S(n) / n</span>';
+const engineeringLink = (path, label) => node('a', {class: 'button secondary', href: '#' + path}, label);
 
-function gameProfile(point, target) {
-  const values = [point.serial, point.parallel, point.overhead];
-  const colors = [tones.navy, tones.primary, tones.steel];
-  const names = ['Последовательная работа', 'Параллельная работа', 'Накладные расходы'];
-  const budget = 1000 / target;
-  const svg = vector('svg', {viewBox: '0 0 560 93', role: 'img', 'aria-label': `Состав кадра, ${fmt(point.time)} мс`});
-  const X = value => 14 + (value / Math.max(budget, point.time) * 497);
-  let left = 0;
-  values.forEach((value, i) => {
-    const width = X(value) - X(0);
-    if (!value) return;
-    const rect = vector('rect', {x: X(left), y: 29, width, height: 33, fill: colors[i]});
-    rect.append(vector('title', {}, `${names[i]}: ${fmt(value)} мс`));
-    svg.append(rect);
-    if (width > 33) drawLabel(svg, X(left + value / 2), 50, fmt(value), {'text-anchor': 'middle', style: 'fill:white'});
-    left += value;
-  });
-  const x = X(budget);
-  svg.append(vector('line', {x1: x, x2: x, y1: 20, y2: 66, stroke: tones.notice, 'stroke-width': 2, 'stroke-dasharray': '4 3'}));
-  drawLabel(svg, x, 14, `Бюджет ${fmt(budget)} мс`, {'text-anchor': x > 430 ? 'end' : 'middle', style: `fill:${tones.notice}`});
-  drawLabel(svg, 14, 81, '0 мс');
-  return node('div', {class: 'stack'}, figure(svg), legend(names.map((name, i) => [name, colors[i]])));
-}
-function frameRow(point) {
-  return [point.n, fmt(point.time), fmt(point.fps), fmt(point.speedup, 3), pct(point.efficiency)];
-}
 function pointLine(name, callback, color, dash) {
   return {name, data: coreCounts.map(n => ({x: n, y: callback(n)})), color, dash};
 }
+function engineRow(point) {
+  return [point.n, fmt(point.time), fmt(point.fps), fmt(point.speedup, 3), pct(point.efficiency), fmt(point.cost),
+    point.ratio === null ? '—' : fmt(point.ratio, 3)];
+}
+function frameParts(point) {
+  return [point.serial, point.parallel, point.overhead];
+}
+function buildName(mask) {
+  const names = ['Последовательный этап', 'Расчёт объектов', 'Обмен'];
+  return changes.flatMap((step, i) => mask & step.bit ? [names[i]] : []).join(' + ') || 'Исходная сборка';
+}
+function comparedFrames(rows, target = 60) {
+  const limit = 1000 / target;
+  const scale = 410 / Math.max(limit, ...rows.map(([, point]) => point.time));
+  const svg = vector('svg', {viewBox: `0 0 565 ${52 + rows.length * 31}`, role: 'img',
+    'aria-label': 'Наложение профилей кадра на общую шкалу'});
+  const x = value => 130 + value * scale;
+  for (const [index, [name, point]] of rows.entries()) {
+    const y = 33 + index * 31;
+    drawLabel(svg, 4, y + 13, name);
+    let elapsed = 0;
+    for (const [part, duration] of frameParts(point).entries()) {
+      if (!duration) continue;
+      const width = duration * scale;
+      svg.append(vector('rect', {x: x(elapsed), y, width, height: 20, fill: stagesOfFrame[part][2]}));
+      if (width > 26) drawLabel(svg, x(elapsed) + width / 2, y + 14, fmt(duration, 1),
+        {'text-anchor': 'middle', style: 'fill:white'});
+      elapsed += duration;
+    }
+  }
+  svg.append(vector('line', {x1: x(limit), x2: x(limit), y1: 21, y2: 35 + rows.length * 31,
+    stroke: tones.notice, 'stroke-dasharray': '4 3', 'stroke-width': 1.8}));
+  drawLabel(svg, x(limit), 16, `Бюджет ${fmt(limit)} мс`, {'text-anchor': limit * scale > 350 ? 'end' : 'middle'});
+  return node('div', {class: 'stack'}, figure(svg), legend(stagesOfFrame.map(([, label, color]) => [label, color])));
+}
+function overlaidFrames(rows) {
+  const styles = ['', '8 3', '3 3', '8 3 2 3', '11 4', '2 2 7 2'];
+  return node('div', {class: 'stack'}, xyPlot({xTitle: 'Граница этапа', yTitle: 'Время от начала кадра, мс',
+    xTicks: [0, 1, 2, 3], rule: {value: frameBudget, label: 'Бюджет 60 FPS'},
+    series: rows.map(([name, point], i) => {
+      let total = 0;
+      return {name, color: seriesColors[i % seriesColors.length], dash: styles[i], data: [
+        {x: 0, y: 0}, ...frameParts(point).map((part, stage) => ({x: stage + 1, y: total += part}))
+      ]};
+    })}), caption('1 — конец последовательного этапа, 2 — конец параллельного, 3 — готовый кадр после обмена.'));
+}
+function frameTimeline(point, signal) {
+  let start = 0;
+  const lanes = frameParts(point).map((duration, index) => {
+    const job = {id: stagesOfFrame[index][0], color: stagesOfFrame[index][2], start, end: start + duration};
+    start += duration;
+    return duration ? [job] : [];
+  });
+  return timelineView(lanes, Math.max(frameBudget, point.time), {axis: 'Время кадра, мс',
+    labels: ['Последоват.', 'Параллельно', 'Обмен'], marker: {value: frameBudget, label: 'Бюджет кадра'}, signal});
+}
+function distribution(point) {
+  const shown = 160;
+  const svg = vector('svg', {viewBox: `0 0 560 ${48 + 19 * Math.ceil(point.n / 8)}`, role: 'img',
+    'aria-label': 'Схема распределения объектов по ядрам'});
+  const base = Math.floor(shown / point.n);
+  for (let i = 0; i < point.n; i++) {
+    const amount = base + Number(i < shown % point.n);
+    const x = 7 + (i % 8) * 69;
+    const y = 9 + Math.floor(i / 8) * 19;
+    svg.append(vector('rect', {x, y, width: 63, height: 16, rx: 3, fill: i === 0 ? '#d3e2f5' : '#edf4fe'}));
+    drawLabel(svg, x + 5, y + 12, `${i + 1} · ${amount}`, {'font-size': 9});
+  }
+  drawLabel(svg, 7, 37 + 19 * Math.floor((point.n - 1) / 8), 'Ядро · объектов. На последовательном этапе задействовано только ядро 1.');
+  return figure(svg, 'Условное размещение 160 объектов на параллельном этапе.');
+}
 
-const theme4 = {
-  id: 4, title: 'Оптимизация игрового движка', description: 'Время кадра, ускорение и выбор числа ядер.',
-  tasks: [
-    {
-      title: 'Профилировщик кадра',
-      condition: 'Сравните 2, 4, 8 и 16 ядер. Отметьте эти конфигурации и вычислите ускорение и эффективность для 4 и 8 ядер. Оцените, достижимы ли 60 FPS.',
-      formula: frameFormula + frameMetrics + '<span class="formula-line">Бюджет = 1000 / FPS, мс</span>',
-      prediction: 'Хватит ли 16 ядер для 60 FPS? Какой этап может помешать?',
-      hint: 'На одном ядре кадр занимает 48 мс. Разделите это число на время выбранной конфигурации. Затем разделите ускорение на число ядер. Для 60 FPS сравните минимальное время на графике с бюджетом кадра.',
-      answers: [
-        ['s4', 'S(4)'], ['e4', 'E(4), доля'], ['s8', 'S(8)'], ['e8', 'E(8), доля'],
-        ['fit', 'Достижимы ли 60 FPS?', yesNo],
-        ['segment', 'Крупнейший этап на 16 ядрах', [['serial', 'Последовательный'], ['parallel', 'Параллельный'], ['overhead', 'Накладные расходы']]]
-      ],
-      verify(a, ctx) {
-        const a4 = frame(4, engineBase), a8 = frame(8, engineBase);
-        return [
-          {ok: [2, 4, 8, 16].every(n => ctx.setting('marked', []).includes(n)), tip: 'Добавьте конфигурации 2, 4, 8 и 16 ядер в сравнение.'},
-          {ok: near(a.s4, a4.speedup) && near(a.s8, a8.speedup), tip: 'Пересчитайте S(4) и S(8) через исходные 48 мс.'},
-          {ok: near(a.e4, a4.efficiency, .012) && near(a.e8, a8.efficiency, .012), tip: 'Введите эффективность как долю и проверьте деление на число ядер.'},
-          {ok: a.fit === 'no' && a.segment === 'overhead', tip: 'Сравните минимум времени с бюджетом и длины сегментов на 16 ядрах.'}
-        ];
-      },
-      mount(ctx) {
-        const cores = ctx.control('cores', 'Ядра', 4, {min: 1, max: 32, range: true});
-        const target = ctx.control('target', 'Цель, FPS', 60, {min: 20, max: 240});
-        const metrics = [['time', 'Время кадра, мс'], ['fps', 'Частота, FPS'], ['speedup', 'Ускорение S(n)'], ['efficiency', 'Эффективность E(n), доля']];
-        const metric = ctx.control('metric', 'График', 'time', metrics);
-        const mark = button('Отметить конфигурацию', () => {
-          const values = ctx.setting('marked', []);
-          ctx.set('marked', values.includes(cores()) ? values.filter(n => n !== cores()) : [...values, cores()]);
-          draw();
-        });
-        ctx.controls.append(mark, button('Очистить сравнение', () => { ctx.set('marked', []); draw(); }),
-          caption('Расчётная модель. Этапы идут последовательно. GPU не ограничивает скорость.'));
-        function draw() {
-          if (!ctx.ready()) return;
-          const point = frame(cores(), engineBase);
-          const targetFps = target();
-          const marked = [...ctx.setting('marked', [])].sort((a, b) => a - b);
-          mark.textContent = marked.includes(cores()) ? 'Снять отметку' : 'Отметить конфигурацию';
-          const rows = marked.map(n => frameRow(frame(n, engineBase)));
-          const headers = ['Ядра', 'Мс', 'FPS', 'S', 'E'];
-          const rule = {time: {value: 1000 / targetFps, label: `${targetFps} FPS`},
-            fps: {value: targetFps, label: `Цель ${targetFps} FPS`}}[metric()];
-          fill(ctx.view, stats(['Время кадра', `${fmt(point.time)} мс`], ['Частота', `${fmt(point.fps)} FPS`],
-            ['Бюджет', `${fmt(1000 / targetFps)} мс`]), gameProfile(point, targetFps),
-            xyPlot({...gameAxes, series: [pointLine('Кадр', n => frame(n, engineBase)[metric()])],
-              yTitle: metrics.find(([key]) => key === metric())[1], marker: cores(), rule}),
-            rows.length ? table(headers, rows, marked.indexOf(cores())) : caption('Отметьте конфигурации, чтобы сравнить их в таблице.'));
-          ctx.record('Отмеченные конфигурации', headers, rows);
-        }
-        ctx.observe(draw);
+const diagnosis = {
+  title: 'Диагностика кадра',
+  condition: 'Снимите исходный профиль, проведите три разных опыта и проверьте узкое место. Для двух точек посчитайте S и E вручную.',
+  formula: frameFormula + frameMetrics,
+  prediction: 'Что, по-вашему, сильнее всего помешает получить 60 FPS?',
+  hint: 'На одном ядре кадр занимает 48 мс. Сравните равное относительное уменьшение разных частей кадра на выбранном числе ядер.',
+  answers: [['s4', 'S на 4 ядрах'], ['e4', 'E на 4 ядрах, доля'], ['s8', 'S на 8 ядрах'], ['e8', 'E на 8 ядрах, доля']],
+  verify(a, ctx) {
+    const tested = Object.keys(ctx.getEvidence('tested') ?? {}).map(Number);
+    const test = ctx.getEvidence('counter');
+    const a4 = frame(4, engineBase), a8 = frame(8, engineBase);
+    return [
+      {ok: ctx.getEvidence('baseline') && tested.length >= 3 && tested.some(n => n <= 4) && tested.some(n => n >= 12),
+        tip: 'Снимите исходный профиль и хотя бы три разных профиля, включая 2–4 ядра и 12 или больше.'},
+      {ok: tested.includes(4) && tested.includes(8) && near(a.s4, a4.speedup) && near(a.s8, a8.speedup)
+        && near(a.e4, a4.efficiency, .012) && near(a.e8, a8.efficiency, .012), tip: 'Проверьте расчёт S и E по запущенным профилям на 4 и 8 ядрах.'},
+      {ok: test?.confirmed, tip: 'Уменьшите одну часть кадра в тестовой копии. Сопоставьте фактическую экономию с той, которую дало бы такое же относительное изменение других частей.'}
+    ];
+  },
+  mount(ctx) {
+    const n = ctx.control('cores', 'Ядра для опыта', 4, {min: 2, max: 32, range: true});
+    const hypotheses = [['serial', 'Ограничивает последовательный этап'], ['cores', 'Не хватает ядер'], ['cost', 'Растут затраты на обмен']];
+    const hypothesis = ctx.control('hypothesis', 'Гипотеза', 'cores', hypotheses);
+    const directions = [['less', 'Сократится'], ['more', 'Вырастет'], ['same', 'Почти не изменится']];
+    const forecast = ctx.control('forecast', 'Время относительно прошлого профиля', 'less', directions);
+    const views = [['time', 'Время, мс'], ['fps', 'Частота, FPS'], ['speedup', 'Ускорение S'], ['efficiency', 'Эффективность E']];
+    const metric = ctx.control('metric', 'График', 'time', views);
+    const overlay = ctx.control('overlay', 'Наложить сохранённые профили', false, {check: true});
+    const segment = ctx.control('component', 'Проверяемая часть', 's', stagesOfFrame.map(([key, label]) => [key, label]));
+    const cut = ctx.control('cut', 'Уменьшить в тестовой копии', 50, [[25, 'На 25 %'], [50, 'На 50 %'], [75, 'На 75 %']]);
+    const baseline = button('Снять исходный профиль', () => {
+      ctx.evidence('baseline', true);
+      ctx.evidence('selected', {n: 1});
+      ctx.log('Исходный профиль', engineHeads, [engineRow(frame(1, engineBase))]);
+      draw();
+    }, 'primary');
+    const trial = button('Снять профиль', () => {
+      const current = frame(n(), engineBase);
+      const previous = frame(ctx.getEvidence('previousN') ?? 1, engineBase);
+      const delta = current.time - previous.time;
+      const direction = Math.abs(delta) < .05 ? 'same' : delta < 0 ? 'less' : 'more';
+      const entry = {n: n(), previous: previous.n, direction, forecast: forecast(), hypothesis: hypothesis(), delta};
+      ctx.evidence('previousN', n());
+      ctx.evidence('tested', {...ctx.getEvidence('tested'), [n()]: entry});
+      ctx.evidence('selected', {n: n(), entry});
+      ctx.log('Опыт с числом ядер', [...engineHeads, 'Гипотеза', 'Прогноз', 'Изменение, мс'],
+        [[...engineRow(current), hypotheses.find(item => item[0] === hypothesis())[1],
+          directions.find(item => item[0] === forecast())[1], fmt(delta)]]);
+      draw();
+    });
+    const check = button('Изменить одну часть', () => {
+      const index = stagesOfFrame.findIndex(([key]) => key === segment());
+      const base = frame(n(), engineBase);
+      const factor = cut() / 100;
+      const changed = engineBase.map((value, i) => i === index ? value * (1 - factor) : value);
+      const alternative = frame(n(), changed);
+      const gain = base.time - alternative.time;
+      const expectedBest = Math.max(...frameParts(base)) * factor;
+      const confirmed = gain > modelEpsilon && Math.abs(gain - expectedBest) < modelEpsilon;
+      const result = {n: n(), index, percent: cut(), gain, confirmed, changed};
+      ctx.evidence('counter', result);
+      ctx.evidence('selected', {n: n(), counter: result});
+      ctx.log('Проверка узкого места', ['Ядра', 'Часть', 'Сокращение', 'Было, мс', 'Стало, мс', 'Экономия, мс'],
+        [[n(), stagesOfFrame[index][1], `${cut()} %`, fmt(base.time), fmt(alternative.time), fmt(gain)]]);
+      draw();
+    });
+    ctx.controls.append(baseline, trial, check);
+    function draw() {
+      if (!ctx.ready()) return;
+      const started = ctx.getEvidence('baseline');
+      const tested = ctx.getEvidence('tested') ?? {};
+      trial.disabled = !started;
+      check.disabled = !tested[n()];
+      if (!started) {
+        fill(ctx.view, status('Начните с исходного профиля на одном ядре. Этапы идут последовательно. GPU в этой модели не ограничивает скорость.'));
+        return;
       }
-    },
-    {
-      title: 'Предел ускорения',
-      condition: 'Сравните уменьшение s с 8 до 3 мс и уменьшение p с 40 до 20 мс. Выберите более быстрый вариант на 2 и 8 ядрах. Найдите предел для исходной модели без обменов.',
-      formula: '<span class="formula-line">f = s / (s + p)</span><span class="formula-line">S(n) = <span class="frac"><span>1</span><span>f + (1 − f) / n</span></span></span>',
-      prediction: 'Какая оптимизация будет выгоднее на двух ядрах? А на восьми?',
-      hint: 'Доля f считается от времени на одном ядре. При росте n слагаемое (1 − f)/n стремится к нулю. Выигрыш от сокращения p делится между ядрами, а выигрыш от сокращения s сохраняется целиком.',
-      answers: [['f', 'Исходная доля f'], ['limit', 'Предел при исходном f'], ['n2', 'Быстрее на 2 ядрах', optimizationChoices],
-        ['n8', 'Быстрее на 8 ядрах', optimizationChoices], ['zero', 'Предел при f = 0', [['unbounded', 'Ускорение растёт без предела'], ['one', 'Предел равен 1'], ['zero', 'Предел равен 0']]]],
-      explanation: 'Почему предпочтительная оптимизация зависит от числа ядер?',
-      verify(a) {
-        return [
-          {ok: near(a.f, 8 / 48, .007) && near(a.limit, amdahlLimit(8 / 48)), tip: 'Проверьте последовательную долю исходного кадра и её обратную величину.'},
-          {ok: a.n2 === 'parallel' && a.n8 === 'serial', tip: 'Сравните время двух оптимизаций отдельно на 2 и на 8 ядрах.'},
-          {ok: a.zero === 'unbounded', tip: 'Подставьте f = 0 в формулу Амдала и сократите знаменатель.'}
-        ];
-      },
-      mount(ctx) {
-        const cores = ctx.control('cores', 'Ядра', 8, {min: 1, max: 32, range: true});
-        const mode = ctx.control('mode', 'График', 'time', [['time', 'Время кадра'], ['amdahl', 'Закон Амдала']]);
-        const fraction = ctx.control('fraction', 'Доля f в опыте Амдала', 16.6666667, {min: 0, max: 100, suffix: ' %'});
-        const labels = ['Исходный алгоритм', 'Сокращён s', 'Сокращён p', 'Без накладных расходов'];
-        const cases = [engineBase, ...engineOptimizations, [8, 40, 0]];
-        ctx.observe(() => {
-          if (!ctx.ready()) return;
-          const f = fraction() / 100;
-          const headers = ['Модель', 'Мс', 'FPS'];
-          const rows = cases.map((parameters, i) => {
-            const point = frame(cores(), parameters);
-            return [labels[i], fmt(point.time), fmt(point.fps)];
-          });
-          const lines = cases.map((parameters, i) => pointLine(labels[i], n => frame(n, parameters).time,
-            i === 3 ? tones.mid : seriesColors[i], [undefined, '8 3', '3 3', '8 3 2 3'][i]));
-          fill(ctx.view, mode() === 'time'
-            ? xyPlot({...gameAxes, series: lines, yTitle: 'Время кадра, мс', marker: cores(), rule: {value: 1000 / 60, label: '60 FPS'}})
-            : xyPlot({...gameAxes, yTitle: 'Ускорение', marker: cores(), series: [
-              pointLine('Амдал, выбранная f', n => amdahl(n, f)),
-              pointLine('С обменом при той же f, T(1) = 48 мс', n => frame(n, [48 * f, 48 * (1 - f), .6]).speedup, tones.steel, '5 4')
-            ]}),
-          mode() === 'time' ? table(headers, rows) : caption(f === 0
-            ? 'При f = 0 идеальное ускорение равно n и растёт без конечного предела.'
-            : `При f = ${fmt(f, 4)} идеальный предел равен ${fmt(amdahlLimit(f), 4)}.`));
-          ctx.record(`Сравнение на ${cores()} ядрах`, headers, rows, 'cores-' + cores());
-        });
+      const selected = ctx.getEvidence('selected') ?? {n: 1};
+      const current = frame(selected.n, engineBase);
+      const plotted = metric();
+      const names = [1, ...Object.keys(tested).map(Number)];
+      const line = pointLine('Модель', k => frame(k, engineBase)[plotted]);
+      const points = {name: 'Испытанные точки', color: tones.navy, data: names.map(k => ({x: k, y: frame(k, engineBase)[plotted]}))};
+      const rule = plotted === 'time' ? {value: frameBudget, label: '60 FPS'} :
+        plotted === 'fps' ? {value: 60, label: 'Цель'} : undefined;
+      const comparison = selected.counter ? [[`${current.n} · исходная`, current],
+        [`${current.n} · тестовая`, frame(current.n, selected.counter.changed)]]
+        : names.slice(-6).map(k => [`${k} ядер`, frame(k, engineBase)]);
+      fill(ctx.view,
+        stats(['Профиль', `${current.n} ядер`], ['Время кадра', `${fmt(current.time)} мс`], ['Частота', `${fmt(current.fps)} FPS`]),
+        selected.entry ? status(`После ${selected.entry.previous} ядер: изменение ${fmt(selected.entry.delta)} мс. Прогноз ${selected.entry.direction === selected.entry.forecast ? 'совпал' : 'разошёлся с результатом'}.`) : null,
+        selected.counter ? status(`Экономия ${fmt(selected.counter.gain)} мс. ${selected.counter.confirmed
+          ? 'Это наибольшая экономия при таком же относительном уменьшении одной части.'
+          : 'Сравните длительности частей на исходной диаграмме.'}`) : null,
+        frameTimeline(current, ctx.signal), distribution(current),
+        overlay() ? overlaidFrames(comparison) : comparedFrames(comparison),
+        xyPlot({...gameAxes, series: [line, {...points, pointsOnly: true}], marker: current.n,
+          yTitle: views.find(([id]) => id === plotted)[1], rule}),
+        table(engineHeads, names.map(k => engineRow(frame(k, engineBase)))));
+    }
+    ctx.observe(draw);
+  }
+};
+
+const optimization = {
+  title: 'Оптимизация с бюджетом',
+  condition: 'Сохраните профили двух оптимизаций на 2 и 8 ядрах. Выберите вариант для каждого компьютера, затем испытайте сборку в пределах бюджета 6.',
+  prediction: 'Одна ли оптимизация будет выгодна на обоих компьютерах?',
+  hint: 'На двух ядрах сокращение параллельной работы влияет сильнее, чем на восьми. Каждый дополнительный узел также добавляет затраты на обмен.',
+  formula: '<span class="formula-line">S<sub>Амдал</sub> = 1 / [f + (1 − f) / n]</span>',
+  answers: [],
+  verify(a, ctx) {
+    const profiles = ctx.getEvidence('profiles') ?? [];
+    const choice = ctx.getEvidence('installed');
+    return [
+      {ok: profiles.includes(1) && profiles.includes(2), tip: 'Сохраните профили обеих оптимизаций.'},
+      {ok: choice?.[0] === 2 && choice?.[1] === 1, tip: 'Сравните времена отдельно на 2 и 8 ядрах. Установите для каждого более быструю из двух оптимизаций.'},
+      {ok: (ctx.getEvidence('builds') ?? []).some(mask => mask > 0 && validBuild(mask)), tip: 'Примените допустимые изменения и испытайте хотя бы одну изменённую сборку.'}
+    ];
+  },
+  mount(ctx) {
+    const single = [[1, 'Последовательный этап'], [2, 'Расчёт объектов']];
+    const p2 = ctx.control('profile2', 'Компьютер с 2 ядрами', 1, single);
+    const p8 = ctx.control('profile8', 'Компьютер с 8 ядрами', 1, single);
+    for (const [mask, label] of single) {
+      ctx.controls.append(button(`Сохранить профиль: ${label.toLowerCase()}`, () => {
+        const previous = ctx.getEvidence('profiles') ?? [];
+        ctx.evidence('profiles', [...new Set([...previous, mask])]);
+        ctx.log(`Профиль · ${label}`, engineHeads, [2, 8].map(n => engineRow(frame(n, partsAfter(engineBase, mask)))));
+        draw();
+      }));
+    }
+    ctx.controls.append(button('Установить профили', () => {
+      ctx.evidence('installed', [p2(), p8()]);
+      ctx.log('Профили компьютеров', ['Ядра', 'Оптимизация', 'Мс'], [2, 8].map((n, i) => {
+        const mask = [p2(), p8()][i];
+        return [n, buildName(mask), fmt(frame(n, partsAfter(engineBase, mask)).time)];
+      }));
+      draw();
+    }));
+    ctx.controls.append(node('h3', {}, 'Изменения сборки'));
+    const toggles = changes.map(step => ctx.control(`change-${step.bit}`, `${step.name} · ${step.cost}`, false, {check: true}));
+    const mask = () => toggles.reduce((value, checked, i) => value + (checked() ? changes[i].bit : 0), 0);
+    const cores = ctx.control('trial-cores', 'Ядра пробной сборки', 8, configCounts);
+    const fraction = ctx.control('fraction', 'Доля f для графика Амдала, %', 16.6666667, {min: 0, max: 100});
+    const run = button('Испытать сборку', () => {
+      if (!validBuild(mask())) return;
+      const saved = ctx.getEvidence('builds') ?? [];
+      ctx.evidence('builds', [...new Set([...saved, mask()])]);
+      ctx.evidence('lastBuild', mask());
+      ctx.log(`Пробная сборка · ${buildName(mask())}`, [...engineHeads, 'Бюджет'], [[
+        ...engineRow(frame(cores(), partsAfter(engineBase, mask()))), changeCost(mask())]]);
+      draw();
+    }, 'primary');
+    ctx.controls.append(run, caption('Сокращения: s на 5 мс, p и h вдвое. Изменения можно отменить.'));
+    function draw() {
+      if (!ctx.ready()) return;
+      changes.forEach((step, i) => {
+        const candidate = mask() | step.bit;
+        ctx.controlInput(`change-${step.bit}`).disabled = !toggles[i]() && !validBuild(candidate);
+      });
+      run.disabled = !validBuild(mask());
+      const f = fraction() / 100;
+      const source = ctx.getEvidence('profiles') ?? [];
+      const tables = single.flatMap(([id, label]) => source.includes(id) ? [2, 8].map(n => {
+        const point = frame(n, partsAfter(engineBase, id));
+        return [label, n, fmt(point.time), fmt(frame(1, engineBase).time / point.time), fmt(point.speedup)];
+      }) : []);
+      const installed = ctx.getEvidence('installed');
+      const candidate = frame(cores(), partsAfter(engineBase, mask()));
+      fill(ctx.view, stats(['Инженерный бюджет', `${changeCost(mask())} / ${releaseBudget}`], ['Пробная сборка', `${fmt(candidate.time)} мс`]),
+        comparedFrames([['Исходная', frame(cores(), engineBase)], ['Текущая', candidate]]),
+        tables.length ? table(['Сохранённый профиль', 'Ядра', 'Мс', 'S от общего эталона', 'S своей сборки'], tables) : null,
+        installed ? comparedFrames([[ `2 · ${installed[0] === 1 ? 'этап' : 'объекты'}`, frame(2, partsAfter(engineBase, installed[0]))],
+          [`8 · ${installed[1] === 1 ? 'этап' : 'объекты'}`, frame(8, partsAfter(engineBase, installed[1]))]]) : null,
+        ctx.getEvidence('lastBuild') === mask() ? caption('Текущая сборка испытана и доступна для выпуска.') : null,
+        xyPlot({...gameAxes, yTitle: 'Ускорение при фиксированной работе', series: [
+          pointLine('Амдал, без обмена', n => amdahl(n, f), tones.primary),
+          pointLine('Та же работа с обменом', n => frame(n, [48 * f, 48 * (1 - f), .6]).speedup, tones.steel, '5 4')
+        ]}), caption(f === 0 ? 'В идеальной модели при f = 0 ускорение растёт без предела.' :
+          `Идеальный предел 1/f = ${fmt(amdahlLimit(f), 4)}. У каждой сборки свои S и E относительно её T(1).`));
+    }
+    ctx.observe(draw);
+  }
+};
+
+const release = {
+  title: 'Выпуск игры на трёх сценах',
+  condition: 'Возьмите испытанную сборку и выделите одинаковое число ядер для всех сцен. Проведите три теста. Каждая сцена должна уложиться в 60 FPS, а стоимость самой тяжёлой желательно минимизировать.',
+  formula: '<span class="formula-line">C<sub>max</sub> = n · max(T<sub>1</sub>, T<sub>2</sub>, T<sub>3</sub>)</span>',
+  prediction: 'Какая сцена, по вашему прогнозу, ограничит выпуск?',
+  hint: 'Учитывайте худшую сцену. При одинаковой стоимости сравните инженерный бюджет, затем максимальное время.',
+  answers: [],
+  verify(a, ctx) { return ctx.verifyRelease(); },
+  mount(ctx) {
+    const saved = (ctx.stage(2, 'builds') ?? []).filter(validBuild);
+    if (!saved.length) {
+      ctx.verifyRelease = () => [{ok: false, tip: 'На этапе 4.2 испытайте сборку, которую можно взять на выпуск.'}];
+      ctx.observe(() => {
+        if (ctx.ready()) fill(ctx.view, status('Для выпуска нужна сборка из лаборатории оптимизации.'),
+          engineeringLink('4/2', 'Перейти к оптимизациям'));
+      });
+      return;
+    }
+    const mask = ctx.control('release-build', 'Испытанная сборка', saved.at(-1), saved.map(value => [value, buildName(value)]));
+    const n = ctx.control('release-cores', 'Ядра для всех сцен', 8, configCounts);
+    const key = () => `${mask()}-${n()}`;
+    const tested = () => ctx.getEvidence('scenes') ?? {};
+    const runs = () => tested()[key()] ?? [];
+    const tests = releaseScenes.map(({name}, index) => button(`Тест · ${name.toLowerCase()}`, () => {
+      if (index && !runs().includes(0)) return;
+      const result = releaseTrial(mask(), n());
+      const completed = [...new Set([...runs(), index])].sort();
+      ctx.evidence('scenes', {...tested(), [key()]: completed});
+      const point = result.scenes[index].after;
+      ctx.log(`Тест · ${name} · ${buildName(mask())}`, engineHeads, [engineRow(point)]);
+      if (completed.length === releaseScenes.length) {
+        ctx.log('Полная попытка выпуска', ['Сборка', 'Ядра', 'Обычная, мс', 'Столкновение, мс', 'Логика, мс', 'Бюджет', 'Cmax'],
+          [[buildName(mask()), n(), ...result.scenes.map(scene => fmt(scene.after.time)), result.budget, fmt(result.cost)]]);
       }
-    },
-    {
-      title: 'Конфигурация по ограничению',
+      draw();
+    }, index ? 'secondary' : 'primary'));
+    ctx.controls.append(...tests, engineeringLink('4/2', 'Испытать другую сборку'));
+    let resultMessage;
+    ctx.verifyRelease = () => {
+      if (runs().length !== releaseScenes.length) return [{ok: false, tip: 'Запустите все три сцены с одной конфигурацией.'}];
+      const result = releaseTrial(mask(), n());
+      if (!result.meets) {
+        resultMessage = status('Сборка не прошла выпуск. Сравните результаты испытанных конфигураций.', true);
+        draw();
+        return result.scenes.filter(scene => scene.after.time > frameBudget + modelEpsilon)
+          .map(scene => ({ok: false, tip: `${scene.name}: ${fmt(scene.after.time)} мс при бюджете ${fmt(frameBudget)} мс.`}));
+      }
+      ctx.evidence('released', {mask: mask(), cores: n()});
+      ctx.log('Принятая конфигурация', ['Изменения', 'Ядра', 'Бюджет', 'Наихудшая стоимость'],
+        [[buildName(mask()), n(), result.budget, fmt(result.cost)]]);
+      resultMessage = undefined;
+      draw();
+      return [{ok: true}];
+    };
+    function draw() {
+      if (!ctx.ready()) return;
+      const result = releaseTrial(mask(), n());
+      const done = runs();
+      tests.forEach((test, i) => { test.disabled = i > 0 && !done.includes(0); });
+      const seen = Object.entries(tested()).filter(([, indexes]) => indexes.length === releaseScenes.length)
+        .map(([id]) => releaseTrial(...id.split('-').map(Number))).filter(Boolean);
+      const scenes = result.scenes.map((scene, i) => done.includes(i) ?
+        [scene.name, fmt(scene.after.time), fmt(scene.after.fps), scene.after.time <= frameBudget + modelEpsilon ? 'В бюджете' : 'Превышение'] :
+        [scene.name, '—', '—', 'Тест ожидается']);
+      const accepted = ctx.getEvidence('released');
+      const reference = accepted ? releaseChoices().find(item => item.meets) : null;
+      const acceptedRun = accepted ? releaseTrial(accepted.mask, accepted.cores) : null;
+      fill(ctx.view, stats(['Бюджет изменений', `${result.budget} / 6`], ['Бюджет кадра', `${fmt(frameBudget)} мс`],
+        ['Cmax, ядро·мс', done.length === 3 ? fmt(result.cost) : '—']),
+      table(['Сцена', 'Мс', 'FPS', 'Решение'], scenes), resultMessage,
+      seen.length ? xyPlot({xTitle: 'Наихудшая стоимость, ядро·мс', yTitle: 'Худшее время, мс', scatter: true,
+        marker: done.length === 3 ? result.cost : undefined, rule: {value: frameBudget, label: 'Бюджет 60 FPS'},
+        series: [{name: 'Испытанные сборки', data: seen.map(run => ({x: run.cost, y: run.time, label: String(run.cores)}))}]}) : null,
+      reference && acceptedRun ? status(releaseRank(acceptedRun, reference) === 0
+        ? `Выпуск принят. Минимальная стоимость среди допустимых сборок: ${fmt(reference.cost)} ядро·мс.`
+        : `Выпуск принят. Ориентир полного перебора: ${buildName(reference.mask)}, ${reference.cores} ядер, ${fmt(reference.cost)} ядро·мс. Стоимость принятой сборки: ${fmt(acceptedRun.cost)}.`) : null);
+    }
+    ctx.observe(draw);
+  }
+};
+
+const scaling = {
+  title: 'Два заказа на игровой мир',
+  condition: 'Поддержите 2000 объектов при 60 FPS с минимумом ядер. Затем проверьте весь диапазон ядер при 120 FPS для того же мира.',
+  formula: '<span class="formula-line">T(n, M) = 3 + qM / n + h(n − 1), мс</span>'
+    + '<span class="formula-line">S<sub>G</sub> = n − (n − 1)a</span>',
+  prediction: 'Даст ли добавление ядер всё время больше места для объектов?',
+  hint: 'Базовые расходы могут занять весь бюджет. При 120 FPS найдите максимум вместимости на всём графике.',
+  answers: [],
+  explanation: 'По результатам второго заказа предложите изменение алгоритма для 120 FPS.',
+  needsExplanation: true,
+  verify(a, ctx) {
+    return [
+      {ok: ctx.getEvidence('accepted60')?.n === worldScan(60, 2000).first.n,
+        tip: 'Испытайте исходную модель и подтвердите заказ на 60 FPS с минимальным числом ядер.'},
+      {ok: ctx.getEvidence('scan120')?.fps === 120, tip: 'После первого заказа проверьте диапазон ядер на 120 FPS в исходной модели.'}
+    ];
+  },
+  mount(ctx) {
+    const free = ctx.mode === 'free';
+    const cores = ctx.control('world-cores', 'Ядра', 8, {min: 1, max: 32, range: true});
+    const order = ctx.control('order-fps', free ? 'Цель, FPS' : 'Заказ, FPS', 60, [60, 120]);
+    const q = free ? ctx.control('objects-cost', 'q, ядро·мс на объект', .025, {min: .001, max: .1}) : () => .025;
+    const h = free ? ctx.control('world-overhead', 'h, мс', .4, {min: 0, max: 2}) : () => .4;
+    const objects = free ? ctx.control('world-objects', 'Количество объектов', 2000, {min: 0, max: 9000, integer: true}) : () => 2000;
+    const a = ctx.control('gustafson-a', 'Доля a в масштабированной задаче, %', 18, {min: 0, max: 100});
+    let message;
+    const action = button('Испытать мир', () => {
+      const fps = order();
+      if (!free && fps === 120 && !ctx.getEvidence('accepted60')) {
+        message = status('Сначала подтвердите первый заказ на 60 FPS.', true);
+        draw();
+        return;
+      }
+      const result = world(cores(), fps, objects(), {q: q(), h: h()});
+      ctx.log(`Мир · ${fps} FPS`, ['Ядра', 'Объекты', 'Предельная вместимость', 'Мс', 'q', 'h'],
+        [[cores(), objects(), result.capacity, fmt(result.time), q(), h()]]);
+      if (!free && fps === 60) {
+        const first = worldScan(60, 2000).first;
+        if (result.fits && cores() === first.n) {
+          ctx.evidence('accepted60', {n: cores(), capacity: result.capacity, time: result.time});
+          message = status('Первый заказ принят. Проверьте тот же мир на 120 FPS.');
+        } else message = status(result.fits ? 'Объекты помещаются. Проверьте, достаточно ли меньшего числа ядер.'
+          : 'Сцена превышает бюджет кадра. Сравните с графиком вместимости.', true);
+      } else message = status(result.fits ? 'Сцена укладывается в бюджет.' : 'Сцена превышает бюджет кадра.');
+      draw();
+    }, 'primary');
+    const scan = button('Проверить весь диапазон', () => {
+      if (!free && (order() !== 120 || !ctx.getEvidence('accepted60'))) return;
+      const result = worldScan(order(), objects(), {q: q(), h: h()});
+      ctx.log(`Полный диапазон · ${order()} FPS`, ['Максимум объектов', 'Ядра', 'Цель достижима'],
+        [[result.peak.capacity, result.peak.n, Boolean(result.first)]]);
+      if (!free) ctx.evidence('scan120', {fps: 120, peak: result.peak.capacity, n: result.peak.n});
+      message = status(result.first ? `Первый допустимый вариант: ${result.first.n} ядер.`
+        : `Даже максимум на всём диапазоне составляет ${result.peak.capacity} объектов. Требование ${objects()} недостижимо.`);
+      draw();
+    });
+    ctx.controls.append(action, scan, caption(free ? 'Свободный опыт. Испытания заказа проводятся с фиксированными q и h.'
+      : 'Заказ использует 2000 объектов, q = 0,025 и h = 0,4.'));
+    function draw() {
+      if (!ctx.ready()) return;
+      if (!free && order() === 120 && !ctx.getEvidence('accepted60')) {
+        fill(ctx.view, status('Сначала завершите заказ на 60 FPS.'));
+        scan.disabled = true;
+        return;
+      }
+      scan.disabled = !free && order() !== 120;
+      const sample = world(cores(), order(), objects(), {q: q(), h: h()});
+      const displayed = sample.baselineFits ? Math.min(sample.capacity, objects()) : 0;
+      const dots = node('div', {class: 'dots', 'aria-hidden': 'true'});
+      for (let i = 0; i < Math.min(90, Math.ceil(objects() / 100)); i++) {
+        const ratio = Math.max(0, Math.min(1, (displayed - i * 100) / 100)) * 100;
+        const dot = node('i', {class: 'dot'});
+        dot.style.background = `linear-gradient(90deg, ${tones.primary} ${ratio}%, ${tones.grid} ${ratio}%)`;
+        dots.append(dot);
+      }
+      const share = a() / 100;
+      const fixedTime = 1000 / order();
+      const seq = fixedTime * share;
+      const parallel = fixedTime - seq;
+      const scaled = [{id: 's', color: tones.navy, start: 0, end: seq},
+        {id: 'p', color: tones.primary, start: seq, end: seq + parallel}].filter(job => job.end > job.start);
+      const serial = scaled.map(job => job.id === 'p' ? {...job, end: seq + parallel * cores()} : job);
+      fill(ctx.view, stats(['Вместимость', fmt(sample.capacity, 0)], ['Кадр', `${fmt(sample.time)} мс`],
+        ['В бюджете', `${fmt(displayed, 0)} / ${fmt(objects(), 0)}`]), dots, caption('Одна ячейка обозначает до 100 объектов.'),
+      !sample.baselineFits ? status('Даже пустая сцена превышает бюджет кадра.', true) : null, message,
+      xyPlot({...gameAxes, series: [pointLine('Вместимость', n => world(n, order(), 0, {q: q(), h: h()}).capacity)],
+        yTitle: 'Максимум объектов', marker: cores(), rule: {value: objects(), label: 'Размер мира'}}),
+      node('h3', {}, 'Фиксированное время и растущий объём'),
+      caption(`В бюджете ${fmt(fixedTime)} мс объём параллельной работы соответствует ${fmt(parallel * cores())} ядро·мс. Доля a считается на параллельной системе. Sɢ = ${fmt(gustafson(cores(), share))}.`),
+      timelineView([scaled, serial], Math.max(...serial.map(job => job.end)), {labels: ['На n ядрах', 'На одном'], axis: 'Мс без обмена', signal: ctx.signal}),
+      xyPlot({...gameAxes, yTitle: 'Идеальное ускорение', marker: cores(), series: [
+        pointLine('Густавсон–Барсис, растущий объём', n => gustafson(n, share)),
+        pointLine('Амдал, фиксированный объём при том же численном f', n => amdahl(n, share), tones.steel, '5 4')
+      ]}));
+    }
+    ctx.observe(draw);
+  }
+};
+
+const engineConclusion = {
+  title: 'Отчёт инженера',
+  condition: 'Проверьте результаты выпуска и обоих заказов. Добавьте рекомендации студии и скачайте отчёт.',
+  prediction: 'Какой результат важнее для решения о выпуске?',
+  hint: 'Сравните худшую сцену до и после изменений. Укажите, сколько объектов можно разместить при разных бюджетах кадра.',
+  answers: [],
+  explanation: 'Коротко объясните выбор оптимизаций и вывод о масштабировании.',
+  needsExplanation: true,
+  verify(a, ctx) {
+    return [{ok: [1, 2, 3, 4].every(n => ctx.passed(n)), tip: 'Завершите диагностику, выбор оптимизаций, выпуск и оба заказа на игровой мир.'}];
+  },
+  mount(ctx) {
+    ctx.observe(() => {
+      if (!ctx.ready()) return;
+      const saved = ctx.stage(3, 'released');
+      const run = saved && releaseTrial(saved.mask, saved.cores);
+      const world60 = ctx.stage(4, 'accepted60'), world120 = ctx.stage(4, 'scan120');
+      const headers = ['Сцена', 'Сборка', ...engineHeads];
+      const rows = run?.scenes.flatMap(({name, before, after}) => [
+        [name, 'До', ...engineRow(before)], [name, 'После', ...engineRow(after)]
+      ]);
+      fill(ctx.view, run ? stats(['Оптимизации', buildName(run.mask)], ['Бюджет изменений', String(run.budget)],
+        ['Cmax, ядро·мс', fmt(run.cost)]) : engineeringLink('4/3', 'Испытать выпуск'),
+      rows ? table(headers, rows) : null,
+      world60 && world120 ? table(['Заказ', 'Ядра', 'Вместимость'], [['60 FPS · минимальное решение', world60.n, world60.capacity],
+        ['120 FPS · максимум', world120.n, world120.peak]]) : engineeringLink('4/4', 'Проверить игровой мир'));
+      if (rows) ctx.record(`До и после · ${buildName(run.mask)} · бюджет ${run.budget}`, headers, rows, 'before-after');
+    });
+  }
+};
+
+const notebookEconomy = {
+      title: 'Экономичная конфигурация из ноутбука', additional: true,
       condition: 'Найдите самую быструю конфигурацию и самую экономичную среди достигающих 60 FPS. При равной стоимости выберите меньший T(n). Для экономичного решения рассчитайте S, E и K.',
       formula: frameFormula + '<span class="formula-line">C = nT(n), ядро·мс</span>'
         + '<span class="formula-line">K = <span class="frac"><span>h(n − 1)</span><span>s + p/n</span></span></span>',
@@ -1076,53 +1729,9 @@ const theme4 = {
             `config-${s()}-${p()}-${h()}-${target}`);
         });
       }
-    },
-    {
-      title: 'Масштабирование игрового мира',
-      condition: 'Найдите минимальное число ядер для 2000 объектов при 60 FPS и проверьте цель 120 FPS. Рассчитайте масштабированное ускорение для n = 8 и a = 0,18.',
-      formula: '<span class="formula-line">T(n, m) = 3 + 0,025m / n + 0,4(n − 1), мс</span>'
-        + '<span class="formula-line">S<sub>G</sub> = n − (n − 1)a</span>',
-      prediction: 'Сколько ядер может потребоваться для 2000 объектов? Достаточно ли увеличивать число ядер?',
-      hint: 'Вместимость показывает число объектов, на которые остаётся время после последовательной работы и обмена. При 120 FPS просмотрите весь график, включая его максимум.',
-      answers: [['min', 'Минимум ядер при 60 FPS'], ['possible', '2000 объектов при 120 FPS?', yesNo], ['gust', 'Sɢ при n = 8, a = 0,18']],
-      explanation: 'Рекомендация студии. Подкрепите выбор числа ядер, оптимизации и цели численными результатами.',
-      verify(a) {
-        return [
-          {ok: numberOf(a.min) === coreCounts.find(n => world(n, 60, 2000).fits), tip: 'Проверьте первое число ядер, при котором вместимость достигает 2000.'},
-          {ok: a.possible === (coreCounts.some(n => world(n, 120, 2000).fits) ? 'yes' : 'no'), tip: 'Сравните 2000 с максимумом вместимости при 120 FPS.'},
-          {ok: near(a.gust, gustafson(8, .18)), tip: 'Подставьте в формулу Густавсона–Барсиса a = 0,18 и n = 8.'}
-        ];
-      },
-      mount(ctx) {
-        const target = ctx.control('target', 'Цель, FPS', 60, [60, 120]);
-        const cores = ctx.control('cores', 'Ядра', 8, {min: 1, max: 32, range: true});
-        const objects = ctx.control('objects', 'Количество объектов', 2000, {min: 0, max: 6000, integer: true});
-        const fraction = ctx.control('a', 'Доля a на n ядрах, %', 18, {min: 0, max: 100});
-        const line = caption('a — последовательная доля уже масштабированной задачи на параллельной системе. Объём параллельной работы растёт при неизменном времени.');
-        ctx.controls.append(line);
-        ctx.observe(() => {
-          if (!ctx.ready()) return;
-          const sample = world(cores(), target(), objects());
-          const displayed = sample.baselineFits ? Math.min(sample.capacity, objects()) : 0;
-          const dots = node('div', {class: 'dots', 'aria-hidden': 'true'});
-          for (let i = 0; i < Math.min(60, Math.ceil(objects() / 100)); i++) {
-            const dot = node('i', {class: 'dot'});
-            const amount = Math.max(0, Math.min(1, (displayed - i * 100) / 100));
-            dot.style.background = `linear-gradient(90deg, ${tones.primary} ${amount * 100}%, #d3e2f5 ${amount * 100}%)`;
-            dots.append(dot);
-          }
-          const headers = ['Объекты', 'Вместимость', 'Мс', 'В бюджете', 'S Густавсона'];
-          const row = [objects(), sample.capacity, fmt(sample.time), sample.fits ? 'Да' : 'Нет', fmt(gustafson(cores(), fraction() / 100))];
-          fill(ctx.view, stats(['Максимум объектов', fmt(sample.capacity, 0)], ['Время кадра', `${fmt(sample.time)} мс`],
-            ['S Густавсона', row[4]]),
-          caption(`В бюджет помещается ${fmt(displayed, 0)} из ${fmt(objects(), 0)} объектов. Каждая ячейка обозначает до 100 объектов.`), dots,
-          sample.baselineFits ? null : status('Даже пустой кадр превышает бюджет из-за последовательной работы и обмена.'),
-          xyPlot({...gameAxes, series: [pointLine('Вместимость', n => world(n, target()).capacity)], yTitle: 'Максимум объектов', marker: cores()}));
-          ctx.record(`Мир · ${cores()} ядер, ${target()} FPS`, headers, [row], `world-${cores()}-${target()}`);
-        });
-      }
-    },
-    {
+    };
+
+const superlinearCase = {
       title: 'Сверхлинейное ускорение', additional: true,
       condition: 'Два измерения одной задачи дали 48 мс на одном ядре и 9 мс на четырёх. Найдите S и E. Сравните с идеальной границей S = n.',
       formula: frameMetrics,
@@ -1142,9 +1751,11 @@ const theme4 = {
           caption('Если рабочие блоки помещаются в кэши отдельных ядер, сокращается число медленных обращений к памяти. В формуле Амдала стоимость работы фиксирована.'));
         });
       }
-    }
-  ]
-};
+    };
+
+const theme4 = {id: 4, lab: true, title: 'Оптимизация игрового движка',
+  description: 'Диагностика, выбор сборки и выпуск игры на трёх сценах.',
+  tasks: [diagnosis, optimization, release, scaling, engineConclusion, notebookEconomy, superlinearCase]};
 
 // src/farm.mjs
 
@@ -1159,8 +1770,7 @@ const paletteOptions = [['magma', 'Глубокий синий'], ['viridis', '�
   ['ocean', 'Ледяной'], ['graphite', 'Чернильный']];
 const heatColors = ['#e5effe', '#a8c7f1', '#4c7dbb', '#182f66'];
 const workerOptions = [0, 1, 2, 4, 8].map(n => [n, n ? `Пул × ${n}` : 'Последовательно']);
-const tileOptions = [40, 80, 160];
-const strategyOptions = [['static', 'Статическая'], ['dynamic', 'Динамическая'], ['heavy', 'Тяжёлые сначала']];
+const tileOptions = orderTileSizes;
 const renderMemory = new Map();
 
 function rgb(hex) {
@@ -1304,100 +1914,101 @@ function jobControl(ctx, label, work, except = []) {
   ctx.controls.append(start, stop);
   return {progress, feedback, update};
 }
-function mountImage(ctx, project) {
-  const [width, height, limit] = project ? ctx.variant.image : [imageBase.width, imageBase.height, imageBase.limit];
-  const settings = renderSettings(ctx, {...imageBase, width, height, limit}, {showGrid: true});
-  const viewer = makeViewport();
-  const badge = node('div');
-  let result = renderMemory.get(ctx.memoryKey);
-  const exportImage = button('Скачать PNG', () => {
-    if (!result) return;
-    png(viewer.canvas, `mandelbrot-${result.options.width}x${result.options.height}.png`, () => {
-      if (project) ctx.evidence('exported', result.signature);
-      renderJob.update('Изображение сохранено в PNG без сетки.', 1);
-    }, () => renderJob.update('Браузер не смог создать PNG.', 0, true));
+
+const orderCache = new Map();
+const farmLink = (path, label) => node('a', {class: 'button secondary', href: '#' + path}, label);
+const workerLabel = n => n ? `Пул × ${n}` : 'Последовательно';
+const strategyLabel = key => [...farmStrategies, ['manual', 'Ручная']].find(([id]) => id === key)?.[1];
+const farmFormula = '<span class="formula-line">d<sub>ij</sub> = w<sub>i</sub> / (100 000 · v<sub>j</sub>) + g</span>';
+const orderHeaders = ['Тайл', 'Узлов', 'Из них быстрых', 'Диспетчер', 'Усл. время', 'Усл. стоимость'];
+const orderRow = trial => [trial.tile, trial.count, trial.fast, strategyLabel(trial.strategy), fmt(trial.time, 3), fmt(trial.cost, 3)];
+
+function fixedImage(ctx) {
+  const [width, height, limit] = ctx.variant.image;
+  return {...imageBase, width, height, limit};
+}
+function previewArea(zoom, x, y) {
+  if (zoom === 1 && x === -.6 && y === 0) return undefined;
+  const w = 3.2 / zoom, h = 2.4 / zoom;
+  return [x - w / 2, y - h / 2, w, h];
+}
+function inspectTiles(viewer) {
+  const output = node('div', {class: 'stack'});
+  const info = node('div', {class: 'stack'});
+  let tiles = [], phases = [], selected = 0, layout, layerShown = true;
+  let refreshJob = 0;
+  let modelShown = 'Изображение';
+  const selector = node('select', {'aria-label': 'Номер тайла', onchange: () => select(Number(selector.value))});
+  const summary = node('p', {class: 'caption', role: 'status'});
+  const photo = node('div', {class: 'stack'}, viewer.viewport);
+  const map = node('div', {class: 'stack'});
+  const mode = selectBox(['Изображение', 'Карта трудоёмкости'], modelShown, value => {
+    modelShown = value;
+    photo.hidden = value !== 'Изображение';
+    map.hidden = !photo.hidden;
   });
-  exportImage.disabled = !result;
-  const renderJob = jobControl(ctx, project ? 'Построить и сверить' : 'Построить изображение', async (signal, showProgress) => {
-    const options = {...settings()};
-    const previous = result;
-    result = undefined;
-    exportImage.disabled = true;
-    renderMemory.delete(ctx.memoryKey);
-    resetViewport(options);
-    fill(badge, caption('Тайлы в работе подсвечены. Пунктир отмечает тайлы в очереди.'));
-    let measured;
-    let used = options.workers;
-    let workerUnavailable = false;
-    const updateTile = event => {
+  const marked = new Set();
+  map.hidden = true;
+  output.append(photo, map, node('div', {class: 'inline-fields'}, fieldText('Вид', mode), fieldText('Тайл', selector)), summary, info);
+  function show() {
+    refreshJob = 0;
+    const queued = phases.filter(item => item.phase === 'pending').length;
+    const active = phases.filter(item => item.phase === 'running').length;
+    const finished = phases.length - queued - active;
+    const item = phases[selected];
+    const tile = tiles[selected];
+    summary.textContent = `В очереди: ${queued} · в работе: ${active} · готово: ${finished}`;
+    if (item && tile) {
+      const titles = {pending: 'В очереди', running: 'В работе', done: 'Готов'};
+      fill(info, table(['Тайл', 'Координаты x, y', 'Размер', 'Обновления z', 'Работник', 'Статус'],
+        [[tile.id, `${tile.x}, ${tile.y}`, `${tile.w}×${tile.h}`, item.updates === undefined ? '—' : fmt(item.updates, 0),
+          item.worker ?? '—', titles[item.phase]]]));
+    }
+  }
+  function queue() { if (!refreshJob) refreshJob = requestAnimationFrame(show); }
+  function select(id) {
+    selected = id;
+    selector.value = String(id);
+    queue();
+  }
+  viewer.viewport.addEventListener('pointermove', event => {
+    const rect = viewer.viewport.getBoundingClientRect();
+    if (!layout || !rect.width || !rect.height) return;
+    const x = Math.floor((event.clientX - rect.x) * layout.width / rect.width);
+    const y = layout.height - 1 - Math.floor((event.clientY - rect.y) * layout.height / rect.height);
+    const tile = tiles.find(t => x >= t.x && x < t.x + t.w && y >= t.y && y < t.y + t.h);
+    if (tile && tile.id !== selected) select(tile.id);
+  });
+  return {output, marked, selected: () => selected,
+    init(options) {
+      layout = options;
+      viewer.init(options);
+      layerShown = options.grid;
+      viewer.setGrid(layerShown);
+      tiles = makeTiles(options.width, options.height, options.tile);
+      phases = tiles.map(() => ({phase: 'pending'}));
+      selected = Math.min(selected, tiles.length - 1);
+      fill(selector, tiles.map(tile => node('option', {value: tile.id}, String(tile.id))));
+      selector.value = String(selected);
+      fill(map, caption('Карта появится после расчёта.'));
+      queue();
+    },
+    setGrid(checked) {
+      if (checked === layerShown) return;
+      layerShown = checked;
+      viewer.setGrid(checked);
+    },
+    update(event) {
       viewer.update(event);
-      showProgress(`Тайлы: ${event.complete} из ${event.total}`, (.72 + Number(!project) * .28) * event.complete / event.total);
-    };
-    try {
-      measured = await renderPixels(options, used, signal, updateTile);
-    } catch (error) {
-      if (error.name === 'AbortError' || !used) throw error;
-      workerUnavailable = true;
-      used = 0;
-      resetViewport(options);
-      measured = await renderPixels(options, 0, signal, updateTile);
+      phases[event.tile.id] = event;
+      queue();
+    },
+    complete(result, options) {
+      fill(map, heatMap(result, options.width, options.height, new Set(marked), select));
     }
-    let comparison;
-    if (project) {
-      // A one-pass oracle with a different tiling also tests stitching in sequential-only browsers.
-      const oracleOptions = {...options, tile: options.tile === 80 ? 160 : 80};
-      const reference = await renderPixels(oracleOptions, 0, signal, ({complete, total}) =>
-        showProgress('Независимый последовательный эталон', .72 + .28 * complete / total));
-      comparison = equalPixels(measured.image, reference.image);
-      if (!comparison) throw new Error('Массив итераций отличается от эталона.');
-    } else if (previous && imageKey(previous.options) === imageKey(options)) {
-      comparison = equalPixels(measured.image, previous.image);
-    }
-    const signature = [imageKey(options), options.tile, used, options.palette].join('/');
-    result = {...measured, options, used, signature, comparison, workerUnavailable};
-    renderMemory.set(ctx.memoryKey, result);
-    exportImage.disabled = false;
-    showSummary(result);
-    const headers = ['Изображение', 'Тайл', 'Режим', 'Палитра', 'Тайлы', 'Массивы равны'];
-    const row = [imageKey(options), options.tile, used ? `${used} работников` : 'Последовательно',
-      paletteOptions.find(([key]) => key === options.palette)[1], measured.tiles.length, comparison === undefined ? '—' : comparison ? 'Да' : 'Нет'];
-    ctx.record('Построение изображения', headers, [row], signature);
-    ctx.evidence(project ? 'project' : `image-${imageKey(options)}-${options.tile}`,
-      {width: options.width, height: options.height, limit: options.limit, count: measured.tiles.length, comparison, signature});
-    showProgress(workerUnavailable ? 'Web Workers недоступны. Изображение вычислено последовательно.'
-      : project ? 'Целочисленные массивы полностью совпадают.' : 'Все тайлы собраны.', 1);
-  }, [exportImage]);
-  function resetViewport(options) {
-    viewer.init(options);
-    viewer.setGrid(settings().grid);
-  }
-  function showSummary(output) {
-    fill(badge, stats(['Тайлов', String(output.tiles.length)], ['Разрешение', `${output.options.width}×${output.options.height}`],
-      ['Сверка массивов', output.comparison === undefined ? '—' : output.comparison ? 'Совпали' : 'Различаются']),
-    output.workerUnavailable ? caption('Использовался последовательный режим.') : null);
-  }
-  ctx.controls.append(exportImage);
-  let mounted = false;
-  ctx.observe(() => {
-    if (!ctx.ready()) return;
-    if (!mounted) {
-      mounted = true;
-      resetViewport(result?.options ?? settings());
-      if (result) { viewer.restore(result.image); showSummary(result); }
-      fill(ctx.view, viewer.viewport, renderJob.progress, renderJob.feedback, badge);
-    }
-    viewer.setGrid(settings().grid);
-  });
+  };
 }
-function benchHeaders() { return ['Режим', 'Запуски, с', 'Медиана, с', 'S', 'E']; }
-function benchRows(rows) {
-  return rows.map(({count, time, speedup, efficiency, samples}) => [count ? `Пул × ${count}` : 'Последовательно',
-    samples.map(value => fmt(value, 4)).join(' / '), fmt(time, 4), fmt(speedup, 3), pct(efficiency)]);
-}
-function farmJobs(result) {
-  return result.work.map((updates, id) => ({id, duration: updates / 100000}));
-}
-function heatMap(result, width, height) {
+function heatMap(result, width, height, marked = new Set(), onSelect) {
   const scale = 520 / width;
   const svg = vector('svg', {viewBox: `0 0 520 ${height * scale}`, role: 'img', 'aria-label': 'Фактические обновления z по тайлам'});
   const max = Math.max(...result.work);
@@ -1405,21 +2016,25 @@ function heatMap(result, width, height) {
   for (const tile of result.tiles) {
     const updates = result.work[tile.id];
     const rect = vector('rect', {x: tile.x * scale, y: (height - tile.y - tile.h) * scale, width: tile.w * scale,
-      height: tile.h * scale, fill: `rgb(${interpolate(gradient, updates / max).join(',')})`, stroke: '#f3f7fd', 'stroke-width': '.75'});
+      height: tile.h * scale, fill: `rgb(${interpolate(gradient, updates / max).join(',')})`,
+      stroke: marked.has(tile.id) ? '#101f3c' : '#f3f7fd', 'stroke-width': marked.has(tile.id) ? '3' : '.75'});
     rect.append(vector('title', {}, `Тайл ${tile.id}: ${fmt(updates, 0)} обновлений`));
+    if (onSelect) rect.addEventListener('pointerenter', () => onSelect(tile.id));
     svg.append(rect);
   }
   return node('div', {class: 'stack'}, figure(svg, 'Тепловая карта. Насыщенность показывает число обновлений z.'),
     legend([[`Минимум ${fmt(Math.min(...result.work), 0)}`, heatColors[0]], [`Максимум ${fmt(max, 0)}`, heatColors.at(-1)]]));
 }
-function savedCanvas(result, saved, settings) {
+function pictureCanvas(result, saved, settings) {
   const {width, height, limit, palette} = settings;
-  const canvas = node('canvas', {width, height, role: 'img', 'aria-label': `Снимок на момент сбоя. Сохранено ${saved.size} тайлов.`});
+  const canvas = node('canvas', {width, height, role: 'img',
+    'aria-label': saved ? `Снимок на момент сбоя. Сохранено ${saved.size} тайлов.` : 'Изображение заказа'});
   const context = canvas.getContext('2d');
   context.fillStyle = tones.grid;
   context.fillRect(0, 0, width, height);
   const colors = colorTable(palette, limit);
-  for (const tile of result.tiles) {
+  if (!saved) paintTile(canvas, {x: 0, y: 0, w: width, h: height}, result.image, colors);
+  else for (const tile of result.tiles) {
     if (!saved.has(tile.id)) continue;
     const pixels = new Uint16Array(tile.w * tile.h);
     for (let y = 0; y < tile.h; y++) {
@@ -1430,230 +2045,806 @@ function savedCanvas(result, saved, settings) {
   }
   return node('div', {class: 'viewport'}, canvas);
 }
-
-const theme5 = {
-  id: 5, title: 'Рендер-ферма и процедурная графика', description: 'Фрактал, реальные замеры и восстановление после сбоя.',
-  tasks: [
-    {
-      title: 'Построение изображения по тайлам',
-      condition: 'Постройте фрактал 640 × 480 с лимитом 80 итераций. Сравните разбиение на тайлы 40 и 160 пикселей. Сохраните PNG с выбранной палитрой.',
-      formula: '<span class="formula-line">z<sub>0</sub> = 0</span><span class="formula-line">z<sub>k+1</sub> = z<sub>k</sub><sup>2</sup> + c</span>'
-        + '<span class="formula-line">Остановка при |z| &gt; 2 или по лимиту</span>',
-      prediction: 'Поменяются ли изображение и число блоков, если увеличить размер тайла?',
-      hint: 'Посчитайте, сколько блоков занимает каждая ось. При неполном делении нужен крайний блок. Координата c зависит от позиции пикселя во всём изображении.',
-      answers: [['small', 'Тайлов 40 × 40'], ['large', 'Тайлов 160 × 160'],
-        ['change', 'Изменится ли массив итераций?', [['no', 'Нет'], ['yes', 'Да']]]],
-      explanation: 'Почему при другой разбивке итоговые значения в пикселях совпадают?',
-      verify(a, ctx) {
-        const small = ctx.getEvidence('image-640×480/80-40');
-        const large = ctx.getEvidence('image-640×480/80-160');
-        return [
-          {ok: small && large, tip: 'Постройте изображение с исходными разрешением и лимитом для обоих размеров тайла.'},
-          {ok: numberOf(a.small) === makeTiles(640, 480, 40).length && numberOf(a.large) === makeTiles(640, 480, 160).length
-            && a.change === 'no', tip: 'Проверьте число строк и столбцов блоков. Сопоставьте массивы после двух запусков.'}
-        ];
-      },
-      mount: ctx => mountImage(ctx, false)
-    },
-    {
-      title: 'Реальное измерение скорости',
-      condition: 'Измерьте время для тайлов 80 и 160 при неизменных разрешении и лимите. Для одной серии вычислите S и E пула из четырёх работников.',
-      formula: '<span class="formula-line">S = t<sub>посл</sub> / t<sub>пул</sub></span><span class="formula-line">E = S / n</span>',
-      prediction: 'При каком количестве работников вы ожидаете минимальное время? Почему?',
-      hint: 'Используйте медиану последовательного режима и медиану пула × 4 из одной серии. Если пул медленнее, ускорение будет меньше единицы.',
-      answers: [['series', 'Серия для расчёта, тайл', [80, 160]], ['s4', 'S пула × 4'], ['e4', 'E пула × 4, доля']],
-      explanation: 'Укажите самый быстрый режим и возможные причины результата. Почему важно сравнивать массивы итераций?',
-      verify(a, ctx) {
-        const b80 = ctx.getEvidence('bench-80');
-        const b160 = ctx.getEvidence('bench-160');
-        const rows = ctx.getEvidence(`bench-${numberOf(a.series)}`);
-        const sameSettings = b80 && b160 && b80.key === b160.key;
-        const row = rows?.rows?.find(item => item.count === 4);
-        const unavailable = sameSettings && b80.unavailable && b160.unavailable;
-        return [
-          {ok: sameSettings, tip: 'Выполните серии с тайлами 80 и 160 при одинаковом разрешении и лимите.'},
-          {ok: unavailable || row && near(a.s4, row.speedup, .035) && near(a.e4, row.efficiency, .012),
-            tip: 'Выберите одну из двух серий и пересчитайте S и E по медианам. Заполните обе величины.'}
-        ];
-      },
-      mount(ctx) {
-        const settings = renderSettings(ctx, imageBase, {appearance: false, workers: false});
-        const data = node('div', {class: 'stack'});
-        function showRows(rows) {
-          if (!rows.length) { data.replaceChildren(); return; }
-          const modes = rows.map(row => ({x: row.count, y: row.time, label: row.count ? String(row.count) : 'Посл.'}));
-          data.replaceChildren(table(benchHeaders(), benchRows(rows)), xyPlot({series: [{name: 'Медиана', data: modes}], scatter: true,
-            xTicks: modes.map(row => row.x), xTitle: 'Число работников пула · 0 = последовательно', yTitle: 'Реальное время, с'}));
-        }
-        const job = jobControl(ctx, 'Измерить серию', async (signal, update) => {
-          const options = settings();
-          const rows = [];
-          data.replaceChildren();
-          let unavailable = false;
-          try {
-            await benchmarkPixels(options, signal, update, row => {
-              rows.push(row);
-              showRows(rows);
-            });
-          } catch (error) {
-            if (error.name === 'AbortError' || !error.message.includes('Web Workers')) throw error;
-            unavailable = true;
-          }
-          if (signal.aborted) return;
-          const key = imageKey(options);
-          ctx.evidence(`bench-${options.tile}`, {key, rows, unavailable});
-          ctx.record(`Замеры · ${key}, тайл ${options.tile}`, benchHeaders(), benchRows(rows), `bench-${key}-${options.tile}`);
-          update(unavailable ? 'Web Workers недоступны. Показаны результаты законченных запусков, для недоступных режимов замеров нет.'
-            : '15 запусков завершены. Массив итераций каждого запуска совпал с последовательным эталоном.', 1);
-        });
-        ctx.controls.append(caption('Замер включает создание пула, передачу заданий, вычисление и сборку. Сверка и раскраска идут вне измеряемого интервала.'));
-        ctx.observe(() => {
-          if (!ctx.ready()) return;
-          if (!job.progress.isConnected) fill(ctx.view, job.progress, job.feedback, data);
-          const options = settings();
-          const previous = ctx.getEvidence(`bench-${options.tile}`);
-          showRows(previous?.key === imageKey(options) ? previous.rows : []);
-        });
-      }
-    },
-    {
-      title: 'Балансировка рендер-фермы',
-      condition: 'Сравните три стратегии на 4 и 8 узлах при цене выдачи 0,03. Для цены 0,3 исследуйте тайлы 40 и 160. Для ответа используйте опыт на 4 узлах с тайлом 80 и ценой 0,03.',
-      formula: '<span class="formula-line">Длительность тайла = обновления z / 100 000 + цена выдачи</span>',
-      prediction: 'Какая стратегия лучше справится с соседними тяжёлыми тайлами? Когда мелкие тайлы станут невыгодны?',
-      hint: 'Сравните самый поздний момент завершения среди дорожек. Мелкие блоки распределяются гибче, но за каждый блок отдельно платится цена выдачи.',
-      answers: [['best', 'Лучшая стратегия в заданном опыте', strategyOptions], ['time', 'Её время, усл. ед.']],
-      explanation: 'Сравните результаты на 4 и 8 узлах. Как цена выдачи меняет предпочтительный размер тайла?',
-      verify(a, ctx) {
-        const wanted = ['farm-4-80-0.03', 'farm-8-80-0.03', 'farm-4-40-0.3', 'farm-4-160-0.3'];
-        const reference = ctx.getEvidence(wanted[0]);
-        return [
-          {ok: wanted.every(key => ctx.getEvidence(key)), tip: 'Выполните 80 / 0,03 на 4 и 8 узлах, а также 40 / 0,3 и 160 / 0,3 на 4 узлах.'},
-          {ok: reference && reference[a.best] !== undefined && near(reference[a.best], Math.min(...Object.values(reference)), modelEpsilon)
-            && near(a.time, reference[a.best], .045), tip: 'Из таблицы опыта 4 / 80 / 0,03 возьмите наименьшее условное время и его стратегию.'}
-        ];
-      },
-      mount(ctx) {
-        const tile = ctx.control('tile', 'Сторона тайла, пикс.', 80, tileOptions);
-        const workers = ctx.control('nodes', 'Узлы', 4, [4, 8]);
-        const fee = ctx.control('fee', 'Цена выдачи, усл. ед.', .03, [[.03, '0,03'], [.3, '0,3']]);
-        const activeStrategy = ctx.control('strategy', 'Дорожки для стратегии', 'dynamic', strategyOptions);
-        let last;
-        const output = node('div', {class: 'stack'});
-        const renderJob = jobControl(ctx, 'Рассчитать расписания', async (signal, update) => {
-          const options = {...imageBase, tile: tile()};
-          const n = workers(), cost = fee();
-          const sample = last?.tile === options.tile ? last.sample : await renderPixels(options, 0, signal, ({complete, total}) =>
-            update(`Считаем обновления z: ${complete} из ${total} тайлов`, complete / total));
-          const simulations = strategyOptions.map(([kind, label]) => ({kind, label, plan: scheduleJobs(farmJobs(sample), n, kind, cost)}));
-          last = {sample, tile: options.tile, n, cost, simulations};
-          draw();
-          const summary = Object.fromEntries(simulations.map(({kind, plan}) => [kind, plan.time]));
-          ctx.evidence(`farm-${n}-${options.tile}-${cost}`, summary);
-          ctx.record(`Ферма · ${n} узлов, тайл ${options.tile}, выдача ${fmt(cost)}`, farmHeaders(), farmRows(simulations), `farm-${n}-${options.tile}-${cost}`);
-          update('Три расписания рассчитаны.', 1);
-        });
-        function farmHeaders() { return ['Стратегия', 'Время, усл. ед.', 'Сумма простоев', 'Полезная загрузка']; }
-        function farmRows(simulations) {
-          return simulations.map(({label, plan}) => [label, fmt(plan.time), fmt(plan.idle.reduce((sum, value) => sum + value, 0)), pct(plan.useful)]);
-        }
-        function draw() {
-          if (!ctx.ready()) return;
-          if (!renderJob.progress.isConnected) fill(ctx.view, renderJob.progress, renderJob.feedback, output);
-          if (!last || last.tile !== tile() || last.n !== workers() || last.cost !== fee()) {
-            fill(output, caption('Запустите расчёт, чтобы получить карту нагрузки и три расписания.'));
-            return;
-          }
-          const plan = last.simulations.find(item => item.kind === activeStrategy()).plan;
-          fill(output, table(farmHeaders(), farmRows(last.simulations)),
-            timelineView(plan.lanes, plan.time, {job: 'Тайл', signal: ctx.signal}),
-            caption(`Простой каждого узла, усл. ед.: ${plan.idle.map(value => fmt(value)).join(' · ')}.`),
-            heatMap(last.sample, imageBase.width, imageBase.height));
-        }
-        ctx.observe(draw);
-      }
-    },
-    {
-      title: 'Отказ узла',
-      condition: 'Сравните сбои на 20 % и 80 % исходного времени. Найдите количество сохранённых тайлов и экономию относительно полного перезапуска на оставшихся узлах.',
-      formula: '<span class="formula-line">Полное время = момент отказа + время на оставшихся узлах</span>',
-      prediction: 'При каком сбое сохранение готовых тайлов сэкономит больше времени?',
-      hint: 'Сохранённым считается тайл, который успел завершиться к моменту сбоя. Для экономии вычтите время с сохранением из времени полного перезапуска.',
-      answers: [['saved20', 'Сохранено при 20 %, тайлы'], ['gain20', 'Экономия при 20 %, усл. ед.'],
-        ['saved80', 'Сохранено при 80 %, тайлы'], ['gain80', 'Экономия при 80 %, усл. ед.']],
-      explanation: 'Почему сохранённые тайлы при восстановлении учитываются ровно один раз?',
-      verify(a, ctx) {
-        return [20, 80].map(percent => {
-          const observed = ctx.getEvidence(`failure-${percent}`);
-          return {ok: observed && numberOf(a[`saved${percent}`]) === observed.saved
-            && near(a[`gain${percent}`], observed.gain, .045),
-          tip: `Запустите опыт с отказом на ${percent} % и сравните два полных времени в условных единицах.`};
-        });
-      },
-      mount(ctx) {
-        const percent = ctx.control('percent', 'Момент сбоя, %', 20, [20, 80]);
-        const workers = ctx.control('nodes', 'Узлы до сбоя', 4, [4, 8]);
-        ctx.controls.append(caption('Модель прерывает незавершённые работы на всех узлах. На реальной ферме исправные узлы могут продолжать работу.'));
-        let reference;
-        const output = node('div', {class: 'stack'});
-        const job = jobControl(ctx, 'Смоделировать отказ', async (signal, update) => {
-          const at = percent(), n = workers();
-          reference ??= await renderPixels(imageBase, 0, signal, ({complete, total}) =>
-            update(`Считаем тайлы: ${complete} из ${total}`, complete / total));
-          const model = recoverJobs(farmJobs(reference), n, at / 100);
-          const gain = model.restartTime - model.time;
-          const timeLanes = model.lanes.map(lane => lane.map(tile => ({
-            ...tile, color: tile.start < model.failure ? tones.navy : tones.blue
-          })));
-          const heads = ['Сценарий', 'Полное время, усл. ед.'];
-          const rows = [['Без сбоя', fmt(model.initial.time)], ['С сохранением', fmt(model.time)], ['Полный перезапуск', fmt(model.restartTime)]];
-          fill(output, stats(['Момент сбоя', fmt(model.failure)], ['Сохранено', String(model.completed.size)],
-            ['Прервано', String(model.interrupted.size)], ['К перерасчёту', String(model.remaining.length)]),
-          table(heads, rows),
-          timelineView(timeLanes, model.time, {failure: model.failure, job: 'Тайл', signal: ctx.signal}),
-          legend([['Прервано (пунктир)', tones.wash], ['Сохранено до сбоя', tones.navy], ['Вычислено после сбоя', tones.blue]]),
-          savedCanvas(reference, model.completed, imageBase), caption(`Снимок в момент отказа узла ${n}. Пустые области нужно вычислить.`));
-          ctx.record(`Отказ на ${at} % · ${n} узлов`, heads,
-            [...rows, ['Сохранено, тайлы', model.completed.size], ['Прервано, тайлы', model.interrupted.size], ['К перерасчёту, тайлы', model.remaining.length]],
-            `failure-${at}-${n}`);
-          ctx.evidence(`failure-${at}`, {saved: model.completed.size, gain, nodes: n});
-          update(`Опыт завершён. Работа перераспределена по ${n - 1} оставшимся узлам.`, 1);
-        });
-        ctx.observe(() => {
-          if (!ctx.ready()) return;
-          if (!job.progress.isConnected) fill(ctx.view, job.progress, job.feedback, output);
-          fill(output, caption('Запустите модель, чтобы сравнить способы восстановления.'));
-        });
-      }
-    },
-    {
-      title: 'Итоговое изображение',
-      condition: ctx => {
-        const [width, height, limit] = ctx.variant.image;
-        return `Вариант ${ctx.variant.render}: постройте изображение ${width} × ${height} с лимитом ${limit} итераций. Выберите тайл и число работников по опытам, сверьте массивы и сохраните PNG.`;
-      },
-      prediction: 'Какой размер тайла и сколько работников вы выберете для своего варианта?',
-      hint: 'Сверка сравнивает целые числа итераций в каждом пикселе. Цвет допускается любой. Для окончательного выбора опирайтесь на медианы, а не на один запуск.',
-      answers: [],
-      explanation: 'Обоснуйте тайл и число работников. Как можно перенести обработку тайлов на кластер или GPU?',
-      needsExplanation: true,
-      verify(a, ctx) {
-        const result = ctx.getEvidence('project');
-        const [width, height, limit] = ctx.variant.image;
-        return [
-          {ok: result?.comparison && result.width === width && result.height === height && result.limit === limit,
-            tip: 'Постройте изображение по своему варианту и дождитесь совпадения с последовательным эталоном.'},
-          {ok: result && ctx.getEvidence('exported') === result.signature, tip: 'Скачайте PNG итогового изображения.'}
-        ];
-      },
-      mount(ctx) {
-        mountImage(ctx, true);
-        ctx.controls.append(node('details', {class: 'wide'}, node('summary', {}, 'Workers, OpenMP, MPI, CUDA'),
-          caption('Workers в браузере обрабатывают тайлы на CPU и передают буферы сообщениями. OpenMP обычно делит работу между потоками с общей памятью. MPI распределяет тайлы по процессам с отдельной памятью, в том числе на разных машинах. CUDA запускает вычислительное ядро для множества пикселей на совместимом GPU.')));
-      }
+async function pixelsWithFallback(options, workers, signal, notify, reset = () => {}) {
+  try {
+    return {...await renderPixels(options, workers, signal, notify), workers};
+  } catch (error) {
+    if (!workers || error.name === 'AbortError' || !error.message.includes('Web Workers')) throw error;
+    reset();
+    return {...await renderPixels(options, 0, signal, notify), workers: 0, unavailable: true};
+  }
+}
+async function prepareOrder(settings, signal, progress) {
+  const key = imageKey(settings);
+  if (orderCache.has(key)) return orderCache.get(key);
+  const samples = new Map();
+  const maps = new Map();
+  let reference;
+  for (const [index, tile] of tileOptions.entries()) {
+    const result = await renderPixels({...settings, tile}, 0, signal, ({complete, total}) =>
+      progress(`Трудоёмкость · тайл ${tile} · ${complete} из ${total}`, (index + complete / total) / tileOptions.length));
+    reference ??= result.image;
+    if (!equalPixels(reference, result.image)) throw new Error('Проверьте сборку эталона: массивы при разных тайлах не совпали.');
+    samples.set(tile, result);
+    maps.set(tile, jobsFromRender(result));
+  }
+  let results = enumerateFarms(maps), limits = chooseOrderLimits(results);
+  let fallback = false;
+  if (!limits) {
+    fallback = true;
+    const costs = [10, 78, 35, 18, 83, 22, 65, 16, 48, 30, 52, 4];
+    for (const [tile, jobs] of maps) {
+      maps.set(tile, jobs.map(job => ({...job, work: Math.ceil(costs[job.id % costs.length] * 100000 * 12 / jobs.length)})));
     }
-  ]
+    results = enumerateFarms(maps);
+    limits = chooseOrderLimits(results);
+    if (!limits) throw new Error('Не удалось подобрать разные исходы для контрольного заказа.');
+  }
+  const output = {samples, maps, results, limits, reference, fallback, frontier: farmFrontier(results)};
+  orderCache.set(key, output);
+  return output;
+}
+
+const reconnaissance = {
+  title: 'Подготовка заказа и карта тайлов',
+  condition: 'Для разведки используйте 640 × 480 и 80 итераций. Отметьте предполагаемый тяжёлый тайл перед полным расчётом. Сравните карты для тайлов 40 и 160.',
+  formula: '<span class="formula-line">z<sub>0</sub> = 0</span><span class="formula-line">z<sub>k+1</sub> = z<sub>k</sub><sup>2</sup> + c</span>'
+    + '<span class="formula-line">Остановка при |z| &gt; 2 или по лимиту</span>',
+  prediction: 'Какая область изображения может требовать больше итераций?',
+  hint: 'Точки, долго остающиеся близко к множеству, требуют больше обновлений. Крайний блок может быть меньше остальных.',
+  answers: [],
+  verify(a, ctx) {
+    const seen = ctx.getEvidence('fullMaps') ?? {};
+    return [
+      {ok: seen[40] && seen[160]?.same || seen[160] && seen[40]?.same,
+        tip: 'На исходной области проведите полный расчёт с тайлами 40 и 160. Массивы должны совпасть.'},
+      {ok: Object.values(seen).some(result => result.predicted > 0),
+        tip: 'До полного расчёта отметьте предполагаемый тяжёлый тайл. На карте появится сравнение с медианой.'}
+    ];
+  },
+  mount(ctx) {
+    const controls = renderSettings(ctx, imageBase, {showGrid: true});
+    const zoom = ctx.control('zoom', 'Масштаб области', 1, [1, 2, 4, 8]);
+    const cx = ctx.control('region-x', 'Центр по x', -.6, {min: -2.2, max: 1});
+    const cy = ctx.control('region-y', 'Центр по y', 0, {min: -1.2, max: 1.2});
+    const working = () => ({...controls(), area: previewArea(zoom(), cx(), cy())});
+    const viewer = makeViewport();
+    const tiles = inspectTiles(viewer);
+    const resultView = node('div', {class: 'stack'});
+    const forecast = node('p', {class: 'caption', role: 'status'});
+    let layout;
+    let reference;
+    const mark = button('Отметить тяжёлый тайл', () => {
+      const id = tiles.selected();
+      if (tiles.marked.has(id)) tiles.marked.delete(id);
+      else tiles.marked.add(id);
+      showMarks();
+    });
+    function showMarks() {
+      forecast.textContent = tiles.marked.size ? `Отмечены тайлы: ${[...tiles.marked].join(', ')}.` : 'Выберите тайл на изображении или в списке.';
+    }
+    function fullJob(preview) {
+      return jobControl(ctx, preview ? 'Быстрый просмотр' : 'Построить и сверить', async (signal, progress) => {
+        const input = working();
+        const options = {...input, limit: preview ? Math.min(20, input.limit) : input.limit};
+        const marks = [...tiles.marked];
+        tiles.init(options);
+        fill(resultView);
+        const result = await pixelsWithFallback(options, input.workers, signal, event => {
+          tiles.update(event);
+          progress(`Тайлы: ${event.complete} из ${event.total}`, event.complete / event.total);
+        }, () => tiles.init(options));
+        if (signal.aborted) return;
+        tiles.complete(result, options);
+        const aboveMedian = marks.filter(id => result.work[id] >= median(result.work)).length;
+        if (preview) {
+          progress('Предпросмотр готов. Полный расчёт покажет фактическую трудоёмкость при заданном лимите.', 1);
+          return;
+        }
+        let same;
+        const isBase = options.width === 640 && options.height === 480 && options.limit === 80 && !options.area;
+        if (isBase) {
+          reference ??= options.tile === 80 ? result.image : (await renderPixels({...options, tile: 80}, 0, signal)).image;
+          same = equalPixels(result.image, reference);
+          const seen = ctx.getEvidence('fullMaps') ?? {};
+          ctx.evidence('fullMaps', {...seen, [options.tile]: {same, predicted: Math.max(marks.length, seen[options.tile]?.predicted ?? 0)}});
+        }
+        const heads = ['Изображение', 'Тайл', 'Режим', 'Тайлов', 'Отмечено', 'Не ниже медианы', 'Совпадение'];
+        ctx.log('Полная разведка', heads, [[imageKey(options), options.tile, workerLabel(result.workers), result.tiles.length,
+          marks.length, aboveMedian, same === undefined ? '—' : same ? 'Да' : 'Нет']]);
+        fill(resultView, stats(['Тайлов', String(result.tiles.length)], ['Обновлений z', fmt(result.work.reduce((a, b) => a + b, 0), 0)],
+          ['Сверка с эталоном', same === undefined ? '—' : same ? 'Совпали' : 'Различаются']),
+        marks.length ? caption(`Отмечено ${marks.length}. Из них не ниже медианы: ${aboveMedian}. Снимите отметки или уточните прогноз для нового опыта.`) : null);
+        progress(result.unavailable ? 'Workers недоступны. Карту вычислил последовательный алгоритм.' : 'Полная карта рассчитана.', 1);
+      });
+    }
+    ctx.controls.append(mark);
+    const preview = fullJob(true);
+    const full = fullJob(false);
+    ctx.controls.append(button('Вернуть параметры разведки', () => ctx.resetControls({width: 640, height: 480,
+      limit: 80, zoom: 1, 'region-x': -.6, 'region-y': 0})));
+    const jobStats = node('div', {class: 'stack'}, preview.progress, preview.feedback, full.progress, full.feedback);
+    ctx.observe(() => {
+      if (!ctx.ready()) return;
+      const options = working();
+      const key = [options.width, options.height, options.tile, options.limit, options.area].join('/');
+      if (layout !== key) {
+        layout = key;
+        tiles.marked.clear();
+        tiles.init(options);
+        showMarks();
+        fill(resultView);
+      }
+      tiles.setGrid(options.grid);
+      if (!tiles.output.isConnected) fill(ctx.view, tiles.output, forecast, jobStats, resultView);
+    });
+  }
 };
+
+const benchmarkHeads = ['Тайл', 'Режим', 'Три замера, с', 'Медиана, с', 'Разброс, с', 'S', 'E', 'Различий'];
+function measurementRow(row) {
+  return [row.tile, workerLabel(row.count), row.samples.map(value => fmt(value, 5)).join(' / '), fmt(row.time, 5),
+    fmt(Math.max(...row.samples) - Math.min(...row.samples), 5), fmt(row.speedup, 3),
+    row.efficiency === null ? '—' : pct(row.efficiency), row.differences];
+}
+const performanceLab = {
+  title: 'Настоящие вычисления',
+  condition: 'Выберите хотя бы два размера тайла и несколько размеров пула. Выполните план измерений и зафиксируйте корректную конфигурацию для итогового изображения.',
+  formula: '<span class="formula-line">S = t<sub>посл</sub> / t<sub>пул</sub></span><span class="formula-line">E = S / n</span>',
+  prediction: 'Какой размер тайла и пул будут быстрее на вашем компьютере?',
+  hint: 'Смотрите медианы и разброс в пределах серии. При малом объёме работа пула может оказаться медленнее последовательного расчёта.',
+  answers: [],
+  verify(a, ctx) {
+    const series = ctx.getEvidence('series');
+    const chosen = ctx.getEvidence('pcChoice');
+    return [
+      {ok: series?.tiles.length >= 2 && series.rows.every(row => row.differences === 0)
+        && series.rows.filter(row => row.count === 0).length === series.tiles.length
+        && (series.unavailable || series.rows.filter(row => row.count > 0).length >= series.tiles.length * 2),
+      tip: 'Завершите серии для двух размеров тайла и проверьте равенство с эталоном во всех режимах.'},
+      {ok: series && chosen && series.rows.some(row => row.tile === chosen.tile && row.count === chosen.count && row.differences === 0),
+        tip: 'Выберите и сохраните одну из корректных измеренных конфигураций.'}
+    ];
+  },
+  mount(ctx) {
+    const input = fixedImage(ctx);
+    const tileChecks = tileOptions.map(value => ctx.control(`bench-tile-${value}`, `Тайл ${value} пикс.`, value !== 40, {check: true}));
+    const counts = [1, 2, 4, 8];
+    const poolChecks = counts.map(value => ctx.control(`bench-pool-${value}`, `Пул × ${value}`, value <= 2, {check: true}));
+    const demoTile = ctx.control('demo-tile', 'Тайл для просмотра очереди', 80, tileOptions);
+    const demoPool = ctx.control('demo-pool', 'Работники для просмотра', 4, workerOptions);
+    const viewer = makeViewport();
+    const inspect = inspectTiles(viewer);
+    const demoJob = jobControl(ctx, 'Показать настоящую очередь', async (signal, progress) => {
+      const options = {...input, tile: demoTile()};
+      inspect.init(options);
+      inspect.output.hidden = false;
+      const result = await pixelsWithFallback(options, demoPool(), signal, event => {
+        inspect.update(event);
+        progress(`Тайлы ${event.complete} из ${event.total}`, event.complete / event.total);
+      }, () => inspect.init(options));
+      inspect.complete(result, options);
+      progress(result.unavailable ? 'Последовательный просмотр. Workers недоступны.' : 'Просмотр завершён вне замеров.', 1);
+    });
+    const output = node('div', {class: 'stack'});
+    const measuredJob = jobControl(ctx, 'Выполнить план замеров', async (signal, progress) => {
+      const tiles = tileOptions.filter((_, i) => tileChecks[i]());
+      if (tiles.length < 2 || poolChecks.filter(check => check()).length < 2) {
+        progress('Выберите два размера тайла и не меньше двух размеров пула.', 0, true);
+        return;
+      }
+      const modes = [0, ...counts.filter((_, i) => poolChecks[i]())];
+      const rows = [];
+      const reference = await renderPixels({...input, tile: 80}, 0, signal);
+      let unavailable = false;
+      for (const [i, tile] of tiles.entries()) {
+        const result = await benchmarkPixels({...input, tile}, signal, (text, ratio) =>
+          progress(`Тайл ${tile} · ${text}`, (i + ratio) / tiles.length), row => {
+          rows.push({...row, tile});
+          showMeasurements({rows, unavailable});
+        }, {modes: unavailable ? [0] : modes, reference: reference.image});
+        unavailable ||= result.unavailable;
+      }
+      const series = {tiles, rows, unavailable};
+      ctx.evidence('series', series);
+      ctx.evidence('pcChoice', null);
+      ctx.log(`Реальные замеры · ${imageKey(input)}`, benchmarkHeads, rows.map(measurementRow));
+      showMeasurements(series);
+      progress(unavailable ? 'Workers недоступны. Сохранены только завершённые реальные измерения.'
+        : 'Серии завершены. Проверьте столбец различий.', 1);
+    });
+    ctx.controls.append(caption(`Заказ ${imageKey(input)}. Каждую комбинацию запускаем трижды, начиная с последовательной базы. Раскраска вынесена в просмотр.`));
+    function showMeasurements(series) {
+      const rows = series?.rows ?? [];
+      if (!rows.length) {
+        fill(output, caption('Запустите план для своего разрешения и лимита итераций.'));
+        return;
+      }
+      const acceptable = rows.filter(row => row.differences === 0);
+      const selection = ctx.getEvidence('pcChoice');
+      const started = Boolean(ctx.getEvidence('series'));
+      const id = row => `${row.tile}/${row.count}`;
+      const pick = selectBox(acceptable.map(row => [id(row), `Тайл ${row.tile} · ${workerLabel(row.count)}`]),
+        selection ? id(selection) : acceptable[0] && id(acceptable[0]), () => {});
+      const best = [...acceptable].sort((a, b) => a.time - b.time)[0];
+      const selectionPanel = acceptable.length && started ? node('div', {class: 'stack'}, fieldText('Выбор для этого компьютера', pick),
+        button('Сохранить выбор для ПК', () => {
+          const chosen = acceptable.find(row => id(row) === pick.value);
+          ctx.evidence('pcChoice', chosen);
+          ctx.log('Конфигурация для ПК', benchmarkHeads, [measurementRow(chosen)]);
+          showMeasurements(series);
+        }), selection ? status(`Сохранено: тайл ${selection.tile}, ${workerLabel(selection.count).toLowerCase()}.`) : null) : null;
+      fill(output, table(benchmarkHeads, rows.map(measurementRow)), xyPlot({xTitle: 'Число Workers · 0 = последовательно',
+        yTitle: 'Реальная медиана, с', scatter: true, xMin: 0, xTicks: [0, 1, 2, 4, 8],
+        series: tileOptions.flatMap((tile, i) => {
+          const entries = rows.filter(row => row.tile === tile);
+          return entries.length ? [{name: `Тайл ${tile}`, color: seriesColors[i],
+            data: entries.map(row => ({x: row.count, y: row.time, label: `${tile}`}))}] : [];
+        })}), best ? caption(`Лучшая проверенная медиана: ${fmt(best.time, 5)} с, тайл ${best.tile}, ${workerLabel(best.count).toLowerCase()}.`) : null,
+      selectionPanel);
+    }
+    inspect.output.hidden = true;
+    ctx.observe(() => {
+      if (!ctx.ready()) return;
+      if (!output.isConnected) {
+        fill(ctx.view, demoJob.progress, demoJob.feedback, inspect.output, measuredJob.progress, measuredJob.feedback, output);
+        showMeasurements(ctx.getEvidence('series'));
+      }
+    });
+  }
+};
+
+function farmStats(plan, unit = 'Условное время') {
+  return stats([unit, fmt(plan.time, 3)], ['Условная стоимость', fmt(plan.cost, 3)],
+    ['Сумма простоев', fmt(plan.idle.reduce((sum, item) => sum + item, 0), 3)]);
+}
+function workerTable(plan, clock = plan.time) {
+  return table(['Узел', 'Скорость', 'Тариф', 'В работе', 'В очереди', 'Простой'],
+    plan.lanes.map((lane, i) => {
+      const current = lane.find(job => job.start <= clock && job.end > clock);
+      return [plan.nodes[i].id + 1, `×${plan.nodes[i].speed}`, plan.nodes[i].tariff, current?.id ?? '—',
+        lane.filter(job => job.start > clock).length, fmt(plan.idle[i], 3)];
+    }));
+}
+function assignmentInputs(orders, nodes, onMove, noun = 'Тайл', numbering = 0) {
+  const all = orders.flat().sort((a, b) => a - b);
+  const target = selectBox(nodes.map((worker, i) => [i, `Узел ${worker.id + 1} · ×${worker.speed}`]), 0, () => {});
+  const pick = selectBox(all.map(id => [id, id + numbering]), all[0], update);
+  const up = button('Раньше', () => reorder(-1));
+  const down = button('Позже', () => reorder(1));
+  const change = button('Перенести в конец', () => onMove(Number(pick.value), Number(target.value)));
+  function update() {
+    target.value = String(orders.findIndex(queue => queue.includes(Number(pick.value))));
+  }
+  function reorder(delta) {
+    const id = Number(pick.value);
+    const lane = orders.findIndex(queue => queue.includes(id));
+    const at = orders[lane].indexOf(id);
+    onMove(id, lane, Math.max(0, at + delta));
+  }
+  update();
+  return node('div', {class: 'stack'}, node('div', {class: 'inline-fields'}, fieldText(noun, pick), fieldText('Назначение', target)),
+    buttons(change, up, down));
+}
+function manualBoard(orders, nodes, onMove, locked) {
+  return node('div', {class: 'plan-board'}, orders.map((ids, lane) => {
+    const row = node('div', {class: 'plan-lane'}, node('strong', {}, `Узел ${nodes[lane].id + 1} · ×${nodes[lane].speed}`));
+    row.addEventListener('dragover', event => { event.preventDefault(); row.classList.add('drag-over'); });
+    row.addEventListener('dragleave', () => row.classList.remove('drag-over'));
+    row.addEventListener('drop', event => {
+      event.preventDefault();
+      row.classList.remove('drag-over');
+      const value = event.dataTransfer.getData('text/plain');
+      if (value !== '' && orders.flat().includes(Number(value))) onMove(Number(value), lane);
+    });
+    ids.forEach(id => {
+      const card = node('span', {class: 'plan-card', draggable: !locked.has(id)}, `Группа ${id + 1}`);
+      card.setAttribute('aria-label', locked.has(id) ? `Группа ${id + 1}, уже начата` : `Группа ${id + 1}`);
+      card.addEventListener('dragstart', event => event.dataTransfer.setData('text/plain', String(id)));
+      row.append(card);
+    });
+    return row;
+  }));
+}
+const dispatcher = {
+  title: 'Диспетчер фермы',
+  condition: 'Распределите небольшую очередь групп между узлами разной скорости. Запустите расписание. Затем сравните три автоматические стратегии на 4 и 8 одинаковых узлах при разных тайлах и цене выдачи.',
+  formula: farmFormula,
+  prediction: 'Поровну ли нужно выдавать блоки узлам разной скорости?',
+  hint: 'Учитывайте трудоёмкость группы и скорость узла. Когда выдача дорожает, множество мелких заданий может замедлить ферму.',
+  answers: [],
+  verify(a, ctx) {
+    const trials = Object.values(ctx.getEvidence('comparisons') ?? {});
+    return [
+      {ok: ctx.getEvidence('manual')?.complete, tip: 'Перенесите хотя бы одну группу и воспроизведите корректное ручное расписание до конца.'},
+      {ok: trials.length >= 3 && ['count', 'fee', 'tile'].every(key => new Set(trials.map(item => item[key])).size >= 2),
+        tip: 'Проведите не меньше трёх автоматических опытов: затроньте 4 и 8 узлов, обе цены и тайлы 40 и 160.'}
+    ];
+  },
+  mount(ctx) {
+    const tile = ctx.control('dispatch-tile', 'Тайл для сравнения', 40, [40, 160]);
+    const n = ctx.control('dispatch-nodes', 'Одинаковые узлы', 4, [4, 8]);
+    const fee = ctx.control('dispatch-fee', 'Цена выдачи', .03, [[.03, '0,03'], [.3, '0,3']]);
+    const strategy = ctx.control('dispatch-strategy', 'Показать расписание', 'dynamic', farmStrategies);
+    const format = ctx.control('dispatch-view', 'Рабочая область', 'manual', [['manual', 'Ручное распределение'], ['auto', 'Автоматические стратегии']]);
+    const manual = node('div', {class: 'stack'});
+    const auto = node('div', {class: 'stack'});
+    const nodes = rentalNodes(4, 1);
+    let sample, groups, orders, plan, lastAuto, clock = 0, moved = ctx.setting('groups-moved', false);
+    const cache = new Map();
+    const feedback = node('div', {role: 'status'});
+    const solve = jobControl(ctx, 'Загрузить очередь', async (signal, progress) => {
+      const chosen = format() === 'manual' ? 80 : tile();
+      if (!cache.has(chosen)) cache.set(chosen, await renderPixels({...imageBase, tile: chosen}, 0, signal, ({complete, total}) =>
+        progress(`Тайлы: ${complete} из ${total}`, complete / total)));
+      const result = cache.get(chosen);
+      if (format() === 'manual') {
+        sample = result;
+        groups = groupFarmJobs(jobsFromRender(sample));
+        const source = farmPlan(groups, nodes, 'static', .03);
+        orders = ctx.setting('group-orders', []);
+        plan = farmPlan(groups, nodes, 'manual', .03, {manual: orders});
+        if (!plan) { orders = farmOrders(source); plan = source; }
+        clock = 0;
+      } else {
+        const jobs = jobsFromRender(result);
+        lastAuto = {result, n: n(), tile: tile(), fee: fee(), plans: farmStrategies.map(([key, label]) =>
+          [key, label, farmPlan(jobs, rentalNodes(n()), key, fee())])};
+        const heads = ['Стратегия', 'Усл. время', 'Простои', 'Стоимость'];
+        const record = lastAuto.plans.map(([, label, trial]) => [label, fmt(trial.time, 3),
+          fmt(trial.idle.reduce((sum, value) => sum + value, 0), 3), fmt(trial.cost, 3)]);
+        ctx.log(`Автоматические стратегии · ${n()} узлов · ${tile()} пикс. · выдача ${fmt(fee())}`, heads, record);
+        ctx.evidence('comparisons', {...ctx.getEvidence('comparisons'),
+          [`${n()}-${tile()}-${fee()}`]: {count: n(), tile: tile(), fee: fee()}});
+      }
+      progress('Очередь готова.', 1);
+      draw();
+    });
+    function move(id, lane, desired) {
+      const started = clock > 0 && plan.lanes.some(queue => queue.some(job => job.id === id && job.start <= clock + modelEpsilon));
+      if (started) {
+        fill(feedback, status('Эта группа уже начала работу. Переместите одну из ожидающих групп.', true));
+        return;
+      }
+      const updated = moveFarmJob(orders, id, lane, desired);
+      if (JSON.stringify(updated) === JSON.stringify(orders)) return;
+      orders = updated;
+      plan = dispatchedPlan(groups, nodes, .03, orders, clock, plan);
+      moved = true;
+      ctx.set('groups-moved', true);
+      ctx.set('group-orders', orders);
+      fill(feedback);
+      showManual();
+    }
+    function showManual() {
+      if (!plan) {
+        fill(manual, caption('Загрузите очередь групп. Каждая группа содержит непересекающиеся тайлы.'));
+        return;
+      }
+      const labels = node('div');
+      const activity = node('p', {class: 'caption', role: 'status'});
+      const locked = new Set(clock > 0 ? plan.lanes.flat().filter(job => job.start <= clock + modelEpsilon).map(job => job.id) : []);
+      let lastStep = -1;
+      const schedule = timelineView(plan.lanes, plan.time, {start: clock, full: false, job: 'Группа',
+        signal: ctx.signal, onFrame(value) {
+          clock = value;
+          const done = plan.lanes.flat().filter(job => job.end <= value + modelEpsilon).length;
+          const pending = plan.lanes.flat().filter(job => job.start > value + modelEpsilon).length;
+          const slot = done * (groups.length + 1) + pending;
+          if (slot !== lastStep) {
+            lastStep = slot;
+            activity.textContent = `Готово: ${done} из ${groups.length} · ожидают: ${pending}`;
+            fill(labels, workerTable(plan, value));
+          }
+          if (moved && done === groups.length) {
+            const report = {complete: true, moved, time: plan.time, cost: plan.cost};
+            const before = ctx.getEvidence('manual');
+            if (JSON.stringify(before) !== JSON.stringify(report)) {
+              ctx.evidence('manual', report);
+              ctx.log('Ручное расписание групп', ['Узел', 'Порядок групп', 'Усл. время заказа', 'Стоимость'],
+                plan.lanes.map((lane, i) => [nodes[i].id + 1, lane.map(job => job.id + 1).join(' → '), fmt(plan.time), fmt(plan.cost)]));
+            }
+          }
+        }});
+      fill(manual, manualBoard(orders, nodes, move, locked), assignmentInputs(orders, nodes, move, 'Группа', 1),
+        table(['Группа на карточке', 'Тайлы', 'Обновления z'], groups.map(group =>
+          [group.id + 1, group.tiles.join(', '), fmt(group.work, 0)])),
+        schedule, activity, labels, farmStats(plan), node('details', {}, node('summary', {}, 'Карта тайлов групп'),
+          heatMap(sample, imageBase.width, imageBase.height)), feedback);
+    }
+    function draw() {
+      if (!ctx.ready()) return;
+      if (!manual.isConnected) fill(ctx.view, solve.progress, solve.feedback, manual, auto);
+      manual.hidden = format() !== 'manual';
+      auto.hidden = !manual.hidden;
+      if (format() === 'manual') {
+        showManual();
+        return;
+      }
+      if (!lastAuto || lastAuto.n !== n() || lastAuto.fee !== fee() || lastAuto.tile !== tile()) {
+        fill(auto, caption('Загрузите очередь для выбранных узлов, выдачи и размера тайла.'));
+        return;
+      }
+      const plan = lastAuto.plans.find(([key]) => key === strategy())[2];
+      fill(auto, table(['Стратегия', 'Усл. время', 'Усл. стоимость'], lastAuto.plans.map(([, label, trial]) =>
+        [label, fmt(trial.time, 3), fmt(trial.cost, 3)])), farmStats(plan), workerTable(plan),
+        timelineView(plan.lanes, plan.time, {job: 'Тайл', signal: ctx.signal}), heatMap(lastAuto.result, imageBase.width, imageBase.height),
+        caption('«Тяжёлые сначала» использует полную карту как идеальную оценку. Цена выдачи входит в занятость узла.'));
+    }
+    ctx.controls.append(caption('Ручной опыт: один ускоренный и три обычных узла. Менять можно только ожидающие группы.'));
+    ctx.observe(draw);
+  }
+};
+
+const mainOrder = {
+  title: 'Заказ со сроком и бюджетом',
+  condition: 'Подготовьте условия своего заказа, подберите ферму и проверьте её. Затем сравните несколько рабочих решений по стоимости.',
+  formula: farmFormula + '<span class="formula-line">C<sub>фермы</sub> = T · Σ r<sub>j</sub></span>',
+  prediction: 'Помогут ли быстрые узлы снизить стоимость, если каждый стоит втрое дороже?',
+  hint: 'Оплачивается всё время аренды, в том числе простой. Сравните схему с меньшим числом узлов или с меньшим размером тайла.',
+  answers: [],
+  verify(a, ctx) { return ctx.verifyOrder(); },
+  mount(ctx) {
+    const input = fixedImage(ctx);
+    const free = ctx.mode === 'free';
+    const tile = ctx.control('order-tile', 'Тайл, пикс.', 80, tileOptions);
+    const count = ctx.control('order-nodes', 'Узлы', 4, [2, 3, 4, 5, 6, 7, 8]);
+    const fast = ctx.control('order-fast', 'Из них ускоренных', 0, [0, 1, 2]);
+    const scheme = ctx.control('order-strategy', 'Диспетчер', 'dynamic', [...farmStrategies, ['manual', 'Ручная']]);
+    const fee = free ? ctx.control('order-fee', 'Выдача в свободном опыте', .3, {min: .01, max: 3}) : () => orderFee;
+    const maxNodes = free ? ctx.control('order-limit', 'Ограничение на узлы', 8, [2, 4, 6, 8]) : () => 8;
+    const header = node('div', {class: 'stack'});
+    const editor = node('div', {class: 'stack'});
+    const output = node('div', {class: 'stack'});
+    const paper = node('div', {class: 'stack'});
+    let prepared = orderCache.get(imageKey(input));
+    let liveHistory = [];
+    let lastPlan, lastTrial, lastAcceptedImage;
+    let manualOrders, manualKey;
+    const setup = jobControl(ctx, 'Подготовить заказ', async (signal, progress) => {
+      prepared = await prepareOrder(input, signal, progress);
+      ctx.evidence('orderLimits', prepared.limits);
+      progress('Условия заказа зафиксированы.', 1);
+      draw();
+    });
+    function history() { return free ? liveHistory : ctx.getEvidence('orderTrials') ?? []; }
+    const test = button('Испытать ферму', () => {
+      if (!ctx.validateControls()) return;
+      if (!prepared) {
+        fill(paper, status('Сначала подготовьте заказ и ознакомьтесь с его условиями.', true));
+        return;
+      }
+      if (count() > maxNodes()) {
+        fill(paper, status('Число узлов превышает ограничение опыта.', true));
+        return;
+      }
+      const nodes = rentalNodes(count(), fast());
+      const jobs = prepared.maps.get(tile());
+      const plan = farmPlan(jobs, nodes, scheme(), fee(), {manual: manualOrders});
+      if (!plan) {
+        fill(paper, status('Проверьте ручное расписание: все тайлы должны быть назначены один раз.', true));
+        return;
+      }
+      const ids = new Set(plan.lanes.flat().map(job => job.id));
+      const stitched = stitchPlannedTiles(prepared.samples.get(tile()), ids, input.width, prepared.reference);
+      const trial = {tile: tile(), count: count(), fast: fast(), strategy: scheme(),
+        time: plan.time, cost: plan.cost, fee: fee(), complete: stitched?.equal === true};
+      const next = [...history().slice(-119), trial];
+      lastPlan = plan;
+      lastTrial = trial;
+      lastAcceptedImage = stitched;
+      if (free) liveHistory = next;
+      else {
+        ctx.evidence('orderTrials', next);
+        ctx.evidence('orderCandidate', trial);
+        if (scheme() === 'manual') ctx.set('candidate-orders', manualOrders);
+      }
+      ctx.log(free ? 'Свободный опыт фермы' : 'Попытка заказа', [...orderHeaders, 'Выдача', 'Покрытие и эталон'],
+        [[...orderRow(trial), fmt(fee()), trial.complete]]);
+      draw();
+    }, 'primary');
+    ctx.controls.append(test, caption('Обычный узел ×1 · тариф 1. Ускоренный ×2 · тариф 3. Оплачивается и время простоя.'));
+    ctx.verifyOrder = () => {
+      const candidate = ctx.getEvidence('orderCandidate');
+      const limits = ctx.getEvidence('orderLimits') ?? prepared?.limits;
+      const checks = [
+        {ok: candidate?.complete && limits && candidate.fee === orderFee, tip: 'Испытайте конфигурацию и проверьте целостность всех тайлов.'},
+        {ok: candidate && limits && candidate.time <= limits.deadline + modelEpsilon, tip: 'Конфигурация превышает срок. Измените назначение, размер тайла или состав фермы.'},
+        {ok: candidate && limits && candidate.cost <= limits.budget + modelEpsilon, tip: 'Конфигурация превышает бюджет. Учитывайте тарифы и простой узлов.'}
+      ];
+      if (checks.every(check => check.ok)) {
+        const accepted = {...candidate, manual: candidate.strategy === 'manual' ? ctx.setting('candidate-orders', []) : null, limits};
+        const previous = ctx.getEvidence('acceptedOrder');
+        if (!previous || accepted.cost <= previous.cost + modelEpsilon) ctx.evidence('acceptedOrder', accepted);
+        ctx.log('Заказ принят', [...orderHeaders, 'Срок', 'Бюджет'], [[...orderRow(candidate), limits.deadline, limits.budget]]);
+        const bestAutomatic = Math.min(...(prepared?.results ?? [])
+          .filter(plan => farmMeets(plan, limits)).map(plan => plan.cost));
+        const improved = history().some(trial => trial.complete && trial.time <= limits.deadline + modelEpsilon &&
+          trial.cost > candidate.cost + modelEpsilon);
+        checks.push({ok: improved || candidate.cost <= bestAutomatic + modelEpsilon,
+          tip: 'Эта конфигурация принята как рабочая. Для завершения этапа сравните её с менее дорогой своевременной попыткой и сдайте улучшение.'});
+        draw();
+      }
+      return checks;
+    };
+    function draw() {
+      if (!ctx.ready()) return;
+      if (!header.isConnected) fill(ctx.view, setup.progress, setup.feedback, header, editor, output, paper);
+      if (!prepared) {
+        fill(header, caption(`Вариант ${ctx.variant.render} · ${imageKey(input)}. Подготовьте данные по всем размерам тайла.`));
+        return;
+      }
+      if (!ctx.getEvidence('orderLimits')) ctx.evidence('orderLimits', prepared.limits);
+      const {deadline, budget} = prepared.limits;
+      fill(header, stats(['Срок, усл. ед.', fmt(deadline)], ['Бюджет, усл. ед.', fmt(budget)], ['Разрешение', `${input.width}×${input.height}`]),
+        prepared.fallback ? status('Для расчёта ограничений использована учебная очередь с контрольными весами. Само изображение вычисляется по условиям варианта.') : null);
+      const key = `${tile()}-${count()}-${fast()}`;
+      if (scheme() === 'manual') {
+        const nodes = rentalNodes(count(), fast());
+        if (key !== manualKey) {
+          const saved = ctx.setting(`manual-${key}`, []);
+          manualOrders = farmPlan(prepared.maps.get(tile()), nodes, 'manual', fee(), {manual: saved})
+            ? saved : farmOrders(farmPlan(prepared.maps.get(tile()), nodes, 'static', fee()));
+          manualKey = key;
+        }
+        fill(editor, caption('Начальный порядок дан по статическим группам. Переносите тайлы и меняйте их место в очереди.'),
+          assignmentInputs(manualOrders, nodes, (id, lane, at) => {
+            manualOrders = moveFarmJob(manualOrders, id, lane, at);
+            ctx.set(`manual-${key}`, manualOrders);
+            draw();
+          }));
+      } else fill(editor);
+      const tested = history();
+      const last = lastTrial ?? tested.at(-1);
+      const passed = ctx.getEvidence('acceptedOrder');
+      const orient = passed ? prepared.results.filter(plan => farmMeets(plan, prepared.limits)).sort((a, b) => a.cost - b.cost || a.time - b.time)[0] : null;
+      const timely = tested.filter(value => value.complete && value.time <= deadline + modelEpsilon);
+      const savings = timely.length && passed ? Math.max(...timely.map(value => value.cost)) - passed.cost : 0;
+      fill(output, last ? status(last.complete ? (farmMeets(last, prepared.limits) ? 'Тайлы полные, срок и бюджет соблюдены.'
+        : `Тайлы полные. ${last.time > deadline + modelEpsilon ? 'Превышен срок. ' : ''}${last.cost > budget + modelEpsilon ? 'Превышена стоимость.' : ''}`)
+        : 'Есть несоответствие массива эталону.', !last.complete || !farmMeets(last, prepared.limits)) : null,
+      tested.length ? xyPlot({xTitle: 'Условная стоимость', yTitle: 'Условное время', scatter: true,
+        rule: {value: deadline, label: 'Срок'}, costRule: {value: budget, label: 'Бюджет'}, series: [{name: 'Ваши результаты', data: tested.map(trial =>
+          ({x: trial.cost, y: trial.time, label: String(trial.count)}))}]}) : null,
+      tested.length ? table(orderHeaders, tested.slice(-8).map(orderRow)) : null,
+      lastPlan ? node('div', {class: 'stack'}, farmStats(lastPlan), workerTable(lastPlan),
+        timelineView(lastPlan.lanes, lastPlan.time, {job: 'Тайл', signal: ctx.signal}),
+        lastAcceptedImage?.equal ? pictureCanvas(lastAcceptedImage, null, input) : null) : null,
+      orient ? caption(`Автоматический ориентир: ${fmt(orient.cost, 3)} усл. ед., тайл ${orient.tile}, ${orient.count} узлов
+        (${orient.fast} ускоренных), ${strategyLabel(orient.strategy).toLowerCase()} раздача.${passed.cost < orient.cost - modelEpsilon
+        ? ' Ваше решение дешевле этого ориентира.' : ''}`) : null,
+      orient ? node('details', {}, node('summary', {}, 'Граница автоматических решений после сдачи'),
+        xyPlot({xTitle: 'Условная стоимость', yTitle: 'Условное время', rule: {value: deadline, label: 'Срок'},
+          costRule: {value: budget, label: 'Бюджет'}, series: [{name: 'Граница', data: prepared.frontier.map(run => ({x: run.cost, y: run.time}))}]})) : null,
+      orient ? caption(savings > modelEpsilon ? `Улучшение среди своевременных опытов: ${fmt(savings, 3)} усл. ед.`
+        : 'Для сравнения попробуйте снизить стоимость и сохранить срок.') : null);
+      fill(paper);
+    }
+    ctx.observe(draw);
+  }
+};
+
+const reliability = {
+  title: 'Испытание на отказ',
+  condition: 'Сравните отказ на 20 % и 80 % в двух режимах. В модели ноутбука вся работа останавливается. В диспетчере исправные узлы продолжают вычислять текущие тайлы.',
+  formula: '<span class="formula-line">Полное время считается от начала заказа</span>',
+  prediction: 'При каком отказе сохранение готовых тайлов сэкономит больше работы?',
+  hint: 'К моменту сбоя сначала засчитываются завершения. Прерванный тайл отказавшего узла получает новый номер попытки.',
+  answers: [],
+  verify(a, ctx) {
+    return ['classic', 'live'].flatMap(mode => [20, 80].map(at => ({
+      ok: ctx.getEvidence(`recovery-${mode}-${at}`)?.equal,
+      tip: `Проведите ${mode === 'classic' ? 'опыт с общей остановкой' : 'опыт с работающими исправными узлами'} на ${at} % и проверьте покрытие.`
+    })));
+  },
+  mount(ctx) {
+    const input = fixedImage(ctx);
+    const chosen = ctx.stage(4, 'acceptedOrder');
+    const mode = ctx.control('failure-mode', 'Режим отказа', 'classic',
+      [['classic', 'Общая остановка (ноутбук)'], ['live', 'Диспетчер (расширение)']]);
+    const percent = ctx.control('failure-percent', 'Момент отказа', 20, [[20, '20 %'], [80, '80 %']]);
+    const policy = ctx.control('recovery-policy', 'Переназначение в диспетчере', 'heavy',
+      [['dynamic', 'Динамическое'], ['heavy', 'Тяжёлые сначала'], ['manual', 'Ручное']]);
+    const panel = node('div', {class: 'stack'});
+    const output = node('div', {class: 'stack'});
+    const comparison = node('div', {class: 'stack'});
+    let prepared = orderCache.get(imageKey(input)), initial, reference, manual, manualKey, caseKey;
+    let classicReference;
+    const run = jobControl(ctx, 'Смоделировать отказ', async (signal, progress) => {
+      const current = mode(), at = percent(), chosenPolicy = policy();
+      if (current === 'live' && !chosen) {
+        fill(output, status('Для диспетчера сначала примите штатную конфигурацию заказа.', true),
+          farmLink('5/4', 'Перейти к заказу'));
+        progress('Сначала завершите штатный заказ.', 0, true);
+        return;
+      }
+      if (current === 'classic') {
+        classicReference ??= await renderPixels(imageBase, 0, signal, ({complete, total}) =>
+          progress(`Тайлы исходной модели: ${complete} из ${total}`, complete / total));
+        drawClassic(classicReference, at);
+      } else {
+        prepared ??= await prepareOrder(input, signal, progress);
+        reference = prepared.samples.get(chosen.tile);
+        initial = farmPlan(prepared.maps.get(chosen.tile), rentalNodes(chosen.count, chosen.fast), chosen.strategy,
+          orderFee, {manual: chosen.manual});
+        if (!initial) throw new Error('В штатном расписании не назначены все тайлы. Испытайте его повторно.');
+        if (chosenPolicy === 'manual') prepareManual(at);
+        drawLive(at, chosenPolicy);
+      }
+      caseKey = `${current}/${at}/${chosenPolicy}`;
+      progress('Испытание завершено. Готовые и восстановленные тайлы проверены.', 1);
+      compare();
+    });
+    function compare() {
+      const entries = ['classic', 'live'].flatMap(kind => [20, 80].flatMap(at => {
+        const item = ctx.getEvidence(`recovery-${kind}-${at}`);
+        return item ? [[kind === 'classic' ? 'Общая остановка' : 'Диспетчер', `${at} %`,
+          fmt(item.restored, 3), fmt(item.restart, 3), fmt(item.restart - item.restored, 3)]] : [];
+      }));
+      fill(comparison, entries.length ? table(['Сценарий', 'Сбой', 'С восстановлением', 'С перезапуском', 'Экономия'], entries) : null,
+        entries.length ? caption('Полное время и экономия в условных единицах.') : null);
+    }
+    function prepareManual(at) {
+      const id = String(at);
+      if (manualKey === id) return;
+      const preview = farmFailure(prepared.maps.get(chosen.tile), initial, orderFee, at / 100, 'heavy');
+      const saved = ctx.setting(`recovery-orders-${at}`, []);
+      manual = farmPlan(preview.remaining, preview.survivors, 'manual', orderFee, {manual: saved})
+        ? saved : farmOrders(farmPlan(preview.remaining, preview.survivors, 'static', orderFee));
+      manualKey = id;
+    }
+    function drawClassic(sample, at) {
+      const jobs = sample.work.map((work, id) => ({id, duration: work / 100000}));
+      const model = recoverJobs(jobs, 4, at / 100);
+      const accepted = new Set([...model.completed, ...model.recovery.lanes.flat().map(job => job.id)]);
+      const equal = stitchPlannedTiles(sample, accepted, imageBase.width, sample.image)?.equal === true;
+      const repeated = model.initial.lanes.flat().filter(job => model.interrupted.has(job.id)).reduce((sum, job) =>
+        sum + Math.max(0, model.failure - job.start) * 100000, 0);
+      const heads = ['Сбой', 'Сохранено, тайлы', 'Сохранено, обновлений', 'Потеряно обновлений z', 'С сохранением', 'Перезапуск', 'Эталон'];
+      const row = [`${at} %`, model.completed.size, fmt([...model.completed].reduce((sum, id) => sum + sample.work[id], 0), 0),
+        fmt(repeated, 0), fmt(model.time, 3), fmt(model.restartTime, 3), equal];
+      fill(output, stats(['До отказа, усл. ед.', fmt(model.failure)], ['Повторно или впервые назначено', String(model.remaining.length)]),
+        table(heads, [row]), timelineView(model.lanes, model.time, {failure: model.failure, job: 'Тайл', signal: ctx.signal}),
+        pictureCanvas(sample, model.completed, imageBase), caption('Сохранённое изображение на момент общей остановки. Полный перезапуск запускается с того же момента на трёх оставшихся узлах.'));
+      ctx.evidence(`recovery-classic-${at}`, {equal, row, restored: model.time, restart: model.restartTime});
+      ctx.log(`Общая остановка на ${at} % · условные единицы`, heads, [row]);
+    }
+    function drawLive(at, selected) {
+      const jobs = prepared.maps.get(chosen.tile);
+      const model = farmFailure(jobs, initial, orderFee, at / 100, selected, manual);
+      const result = stitchPlannedTiles(reference, model.accepted, input.width, prepared.reference);
+      const equal = result?.equal === true;
+      const lost = model.interrupted.reduce((sum, job) => sum + job.workLost, 0);
+      const savedWork = jobs.reduce((sum, job) => sum + (model.completed.has(job.id) ? job.work : 0), 0);
+      const heads = ['Политика', 'Сохранено, тайлы', 'Сохранено, обновлений', 'Продолжили', 'Повторено, тайлы',
+        'Потеряно обновлений z', 'С восстановлением', 'Перезапуск', 'Эталон'];
+      const row = [strategyLabel(selected), model.completed.size, fmt(savedWork, 0), model.continuing.length, model.interrupted.length,
+        fmt(lost, 0), fmt(model.time, 3), fmt(model.restartTime, 3), equal];
+      const retry = model.reassignments.map(entry => [entry.id, entry.from + 1, entry.to + 1, entry.previous, entry.attempt]);
+      const editor = selected === 'manual' && model.remaining.length ? assignmentInputs(manual, model.survivors, revise) : null;
+      function revise(id, lane, atIndex) {
+        manual = moveFarmJob(manual, id, lane, atIndex);
+        ctx.set(`recovery-orders-${at}`, manual);
+        fill(output, status('Очередь обновлена. Запустите новый опыт, чтобы проверить её.'), assignmentInputs(manual, model.survivors, revise));
+      }
+      fill(output, stats(['Отказавший узел', String(model.removed + 1)], ['Возврат в очередь', String(model.remaining.length)],
+        ['Принято уникальных тайлов', `${model.accepted.size} / ${jobs.length}`], ['Устаревшие результаты', `${model.rejected.length} отклонено`]),
+        stats(['Сохранено обновлений z', fmt(savedWork, 0)], ['Потеряно обновлений z', fmt(lost, 0)],
+          ['Полное время восстановления', fmt(model.time, 3)], ['Полный перезапуск', fmt(model.restartTime, 3)]),
+        editor, retry.length ? table(['Тайл', 'Откуда', 'Куда', 'Старая попытка', 'Новая попытка'], retry) : null,
+        timelineView(model.lanes, model.time, {failure: model.failure, job: 'Тайл', signal: ctx.signal}),
+        caption(`Сумма простоев: ${fmt(model.idle.reduce((sum, time) => sum + time, 0), 3)} усл. ед. При совпадении моментов сначала принимаются завершившиеся работы.`),
+        pictureCanvas(reference, model.completed, input),
+        caption(`Полный перезапуск: те же ${model.survivors.length} исправных узлов. ${selected === 'manual' ? 'Для перезапуска использовано правило «тяжёлые сначала».' : 'Политика перераспределения та же.'}`));
+      ctx.evidence(`recovery-live-${at}`, {equal, row, restored: model.time, restart: model.restartTime});
+      ctx.log(`Отказ диспетчера на ${at} % · условные единицы`, heads, [row]);
+    }
+    ctx.controls.append(caption('В диспетчере выходит из строя активный узел с меньшим номером. Если активных тайлов нет, отключается узел 1.'));
+    ctx.observe(() => {
+      if (!ctx.ready()) return;
+      ctx.controlInput('recovery-policy').disabled = mode() === 'classic';
+      if (!output.isConnected) fill(ctx.view, run.progress, run.feedback, panel, output, comparison);
+      compare();
+      fill(panel, mode() === 'live' && chosen
+        ? caption(`Штатная ферма: ${chosen.count} узлов, тайл ${chosen.tile}, ${strategyLabel(chosen.strategy).toLowerCase()}.`)
+        : caption('Базовый опыт использует исходные 640 × 480, четыре одинаковых узла и бесплатную выдачу.'));
+      if (caseKey !== `${mode()}/${percent()}/${policy()}`) fill(output, caption('Запустите испытание с текущими параметрами.'));
+    });
+  }
+};
+
+const delivery = {
+  title: 'Сдача изображения и отчёта',
+  condition: 'Постройте PNG для своего заказа с выбранным режимом ПК. Проверьте массивы и объясните выбор фермы, слабые места стратегии и возможный перенос на кластер.',
+  prediction: 'Какой из результатов лучше всего подтверждает готовность заказа?',
+  hint: 'Подтверждение включает равенство эталону, срок и стоимость виртуальной фермы и полное восстановление тайлов.',
+  answers: [],
+  explanation: 'Обоснуйте стратегию. Когда она может оказаться хуже и что потребуется для переноса на кластер?',
+  needsExplanation: true,
+  verify(a, ctx) {
+    return [
+      {ok: [1, 2, 3, 4, 5].every(n => ctx.passed(n)), tip: 'Завершите пять предыдущих этапов, включая реальные замеры и оба режима отказа.'},
+      {ok: ctx.getEvidence('png')?.equal, tip: 'Вычислите изображение, проверьте его и скачайте PNG.'}
+    ];
+  },
+  mount(ctx) {
+    const image = fixedImage(ctx);
+    const palette = ctx.control('delivery-palette', 'Палитра', image.palette, paletteOptions);
+    const pc = ctx.stage(2, 'pcChoice');
+    const accepted = ctx.stage(4, 'acceptedOrder');
+    let pngResult = renderMemory.get(ctx.memoryKey);
+    const view = node('div', {class: 'stack'});
+    const summary = node('div', {class: 'stack'});
+    const save = button('Скачать PNG', () => {
+      if (!pngResult) return;
+      png(view.querySelector('canvas'), `mandelbrot-${image.width}x${image.height}.png`, () => {
+        ctx.evidence('png', {equal: pngResult.equal, width: image.width, height: image.height, limit: image.limit});
+        ctx.log('PNG итогового заказа', ['Разрешение и итерации', 'Тайл', 'Режим', 'Различий'],
+          [[imageKey(image), pngResult.tile, workerLabel(pngResult.workers), pngResult.differences]]);
+        run.update('PNG скачан.', 1);
+      }, () => run.update('Браузер не смог скачать PNG.', 0, true));
+    });
+    const run = jobControl(ctx, 'Построить и сверить PNG', async (signal, progress) => {
+      if (!pc) {
+        progress('Сначала сохраните измеренную конфигурацию для ПК на этапе 5.2.', 0, true);
+        return;
+      }
+      save.disabled = true;
+      const settings = {...image, tile: pc.tile, palette: palette()};
+      const sample = await pixelsWithFallback(settings, pc.count, signal, ({complete, total}) =>
+        progress(`Завершено тайлов: ${complete} из ${total}`, .72 * complete / total));
+      const reference = orderCache.get(imageKey(image))?.reference ??
+        (await renderPixels({...image, tile: pc.tile === 80 ? 160 : 80}, 0, signal, ({complete, total}) =>
+          progress('Последовательный эталон', .72 + .28 * complete / total))).image;
+      sample.differences = pixelDifferences(sample.image, reference);
+      sample.equal = sample.differences === 0;
+      sample.tile = pc.tile;
+      pngResult = sample;
+      renderMemory.set(ctx.memoryKey, sample);
+      draw();
+      progress(`Различий с эталоном: ${sample.differences}.${sample.unavailable ? ' Использован последовательный режим.' : ''}`, 1, !sample.equal);
+    }, [save]);
+    ctx.controls.append(save, farmLink('5/2', 'Лаборатория замеров'));
+    function draw() {
+      if (!ctx.ready()) return;
+      save.disabled = !pngResult?.equal;
+      if (!summary.isConnected) fill(ctx.view, summary, run.progress, run.feedback, view);
+      const benchmark = ctx.stage(2, 'series');
+      const best = benchmark?.rows.filter(row => row.differences === 0).sort((a, b) => a.time - b.time)[0];
+      const failureRows = ['classic', 'live'].flatMap(mode => [20, 80].flatMap(at => {
+        const sample = ctx.stage(5, `recovery-${mode}-${at}`);
+        if (!sample) return [];
+        const row = sample.row;
+        return [[mode === 'live' ? 'Диспетчер' : 'Общая остановка', `${at} %`,
+          row[mode === 'live' ? 6 : 4], row[mode === 'live' ? 7 : 5], sample.equal ? 'Да' : 'Нет']];
+      }));
+      const systems = table(['Средство', 'Память', 'Где вычисляет'], [
+        ['Web Workers', 'У каждого работника свой контекст, обмен сообщениями и буферами', 'CPU браузера'],
+        ['OpenMP', 'Потоки с общей памятью', 'Обычно ядра CPU одного ПК'],
+        ['MPI', 'Процессы с отдельной памятью, обмен сообщениями', 'Процессоры одного или нескольких узлов'],
+        ['CUDA', 'Память GPU и передача данных между CPU и GPU', 'Совместимый GPU NVIDIA']
+      ]);
+      fill(summary, stats(['Вариант', String(ctx.variant.render)], ['Параметры', imageKey(image)]),
+        best ? node('div', {class: 'stack'}, node('h3', {}, 'Реальные замеры'), table(benchmarkHeads, [measurementRow(best)]))
+          : caption('Начните с замеров на своём компьютере.'),
+        accepted ? node('div', {class: 'stack'}, node('h3', {}, 'Симуляция фермы'), table(orderHeaders, [orderRow(accepted)]),
+          table(['Отказ', 'Момент', 'Восстановление', 'Полный перезапуск', 'Эталон'], failureRows))
+          : farmLink('5/4', 'Подготовить штатный заказ'),
+        node('details', {}, node('summary', {}, 'Web Workers, OpenMP, MPI, CUDA'), systems));
+      if (pngResult) fill(view, pictureCanvas(pngResult, null, {...image, palette: palette()}),
+        stats(['Различий', String(pngResult.differences)], ['Режим', workerLabel(pngResult.workers)]));
+      if (best) ctx.record('Реальный результат · самая быстрая медиана', benchmarkHeads, [measurementRow(best)], 'best');
+      if (accepted) ctx.record('Ферма · принятый штатный заказ', orderHeaders, [orderRow(accepted)], 'normal');
+      if (failureRows.length) ctx.record('Ферма · полное время сценариев отказа, усл. ед.',
+        ['Режим', 'Сбой', 'Восстановление', 'Перезапуск', 'Эталон'], failureRows, 'failures');
+    }
+    ctx.observe(draw);
+  }
+};
+
+const theme5 = {id: 5, lab: true, title: 'Рендер-ферма и процедурная графика',
+  description: 'Фрактал, реальные замеры, срок заказа и восстановление после сбоя.',
+  tasks: [reconnaissance, performanceLab, dispatcher, mainOrder, reliability, delivery]};
 
 // src/warmups.mjs
 
@@ -2359,7 +3550,7 @@ function readTree(value, depth = 0) {
   if (typeof value === 'string') return value.slice(0, 4000);
   if (typeof value === 'boolean' || Number.isFinite(value) || value === null) return value;
   if (depth >= 12) return null;
-  if (Array.isArray(value)) return value.slice(0, 140).map(item => readTree(item, depth + 1));
+  if (Array.isArray(value)) return value.slice(0, 800).map(item => readTree(item, depth + 1));
   if (value && typeof value === 'object') {
     return Object.fromEntries(Object.entries(value).slice(0, 140)
       .filter(([key]) => key.length < 180 && !['__proto__', 'prototype', 'constructor'].includes(key))
@@ -2381,7 +3572,7 @@ function stateObject(value) {
     if (!/^[1-9]\d{0,3}$/.test(journal) || !exercises || typeof exercises !== 'object') continue;
     const profile = clean.profiles[journal] = {};
     for (const [key, data] of Object.entries(exercises)) {
-      if (!/^[1-5]\/(?:[1-5]|materials)$/.test(key) || !data || typeof data !== 'object') continue;
+      if (!/^(?:[1-5]\/(?:[1-5]|materials)|[45]\/lab\/[1-9])$/.test(key) || !data || typeof data !== 'object') continue;
       if (key.endsWith('/materials')) {
         const questions = studyMaterials[key[0]].questions;
         const answers = questions.map((_, i) => typeof data.answers?.[i] === 'string' ? data.answers[i].slice(0, 40) : '');
@@ -2392,6 +3583,10 @@ function stateObject(value) {
       for (const name of ['settings', 'answers', 'evidence', 'records', 'check']) {
         const part = data[name];
         if (part && typeof part === 'object' && !Array.isArray(part)) task[name] = readTree(part);
+      }
+      if (Array.isArray(data.log)) {
+        task.log = data.log.filter(entry => entry && typeof entry.label === 'string' &&
+          Array.isArray(entry.headers) && Array.isArray(entry.rows)).map(entry => readTree(entry));
       }
       task.prediction = typeof data.prediction === 'string' ? data.prediction.slice(0, 4000) : '';
       task.explanation = typeof data.explanation === 'string' ? data.explanation.slice(0, 4000) : '';
@@ -2419,7 +3614,10 @@ try {
   storageWorks = false;
 }
 function blankTask() {
-  return {settings: {}, answers: {}, evidence: {}, records: {}, check: {}, prediction: '', explanation: '', started: false};
+  return {settings: {}, answers: {}, evidence: {}, records: {}, log: [], check: {}, prediction: '', explanation: '', started: false};
+}
+function taskKey(theme, index) {
+  return `${theme.id}/${theme.lab ? 'lab/' : ''}${index + 1}`;
 }
 function materialAnswerMatches(question, answer) {
   return typeof question.answer === 'number' ? numberOf(answer) === question.answer : answer === question.answer;
@@ -2429,11 +3627,12 @@ function getMaterial(theme) {
 }
 function progressOf(theme) {
   const tasks = theme.tasks.filter(task => !task.additional);
-  const completed = tasks.filter((task, index) => state.profiles[state.journal]?.[`${theme.id}/${index + 1}`]?.check?.ok === true).length;
+  const completed = theme.tasks.filter((task, index) => !task.additional &&
+    state.profiles[state.journal]?.[taskKey(theme, index)]?.check?.ok === true).length;
   return {completed, total: tasks.length};
 }
 function route() {
-  const match = /^#([1-5])(?:\/([1-5]|materials))?$/.exec(location.hash);
+  const match = /^#([1-5])(?:\/([1-9]|materials))?$/.exec(location.hash);
   if (!match) return {};
   const theme = themes[Number(match[1]) - 1];
   const index = match[2] === 'materials' ? null : Math.min(theme.tasks.length, Number(match[2] || 1)) - 1;
@@ -2490,13 +3689,20 @@ function showHome() {
 }
 
 function setupContext(theme, task, taskIndex, els, signal, data) {
-  const key = `${theme.id}/${taskIndex + 1}`;
+  const key = taskKey(theme, taskIndex);
   const variant = variantsFor(state.journal);
   const definitions = new Map();
   let listener = () => {};
   const ctx = {
-    ...els, variant, signal, memoryKey: `${state.journal}:${key}`,
+    ...els, variant, signal, mode: state.mode, memoryKey: `${state.journal}:${key}`,
     ready: () => state.mode === 'free' || data.started,
+    stage: (number, name) => state.profiles[state.journal]?.[taskKey(theme, number - 1)]?.evidence[name],
+    passed: number => state.profiles[state.journal]?.[taskKey(theme, number - 1)]?.check?.ok === true,
+    log(label, headers, rows) {
+      data.log.push({label, headers, rows});
+      persist();
+      els.updateJournal?.();
+    },
     setting(name, fallback) {
       const saved = data.settings[name];
       return Array.isArray(fallback) ? (Array.isArray(saved) ? saved : fallback) : saved ?? fallback;
@@ -2603,12 +3809,22 @@ function setupContext(theme, task, taskIndex, els, signal, data) {
 function exerciseView(theme, index, side, signal) {
   const task = theme.tasks[index];
   const profile = state.profiles[state.journal] ??= {};
-  const key = `${theme.id}/${index + 1}`;
+  const key = taskKey(theme, index);
   const data = profile[key] ??= blankTask();
   const controls = node('div', {class: 'controls'}, node('h3', {}, 'Управление'));
   const view = node('div', {class: 'viz stack'});
   const content = node('article', {class: 'exercise'});
-  const ctx = setupContext(theme, task, index, {controls, view}, signal, data);
+  const journalList = node('div', {class: 'stack'});
+  const journalTitle = node('summary', {}, 'Журнал испытаний');
+  const journal = node('details', {}, journalTitle, journalList);
+  function updateJournal() {
+    journalTitle.textContent = `Журнал испытаний · ${data.log.length}`;
+    if (!journal.open) return;
+    journalList.replaceChildren(...data.log.map((entry, order) => node('details', {},
+      node('summary', {}, `${order + 1}. ${entry.label}`), table(entry.headers, entry.rows))));
+  }
+  journal.addEventListener('toggle', updateJournal);
+  const ctx = setupContext(theme, task, index, {controls, view, updateJournal}, signal, data);
   const labelling = `${theme.id}.${index + 1} ${task.title}`;
   const mode = node('div', {class: 'mode', role: 'group', 'aria-label': 'Режим работы'});
   function switchMode(next) {
@@ -2650,6 +3866,8 @@ function exerciseView(theme, index, side, signal) {
   });
   prediction.append(launch);
   content.append(header, prediction, experiment, answer);
+  if (theme.lab) content.append(node('section', {}, journal));
+  updateJournal();
   function updateGate() {
     prediction.hidden = state.mode === 'free';
     launch.hidden = data.started;
@@ -2791,11 +4009,12 @@ function refreshSidebar(side, theme, activeIndex) {
     'Материалы', unlocked ? node('span', {class: 'passed-mark', 'aria-label': 'Пройдено'}, '✓') : null);
   const items = unlocked ? theme.tasks.flatMap((task, index) => {
     const key = `${theme.id}/${index + 1}`;
-    const passed = state.profiles[state.journal]?.[key]?.check?.ok === true;
+    const passed = state.profiles[state.journal]?.[taskKey(theme, index)]?.check?.ok === true;
     const link = node('a', {href: `#${key}`, 'aria-current': index === activeIndex ? 'step' : undefined},
       node('span', {class: 'side-index'}, `${theme.id}.${index + 1}`), task.title,
       passed ? node('span', {class: 'passed-mark', 'aria-label': 'Пройдено'}, '✓') : null);
-    return task.additional ? [node('p', {class: 'side-label'}, 'Дополнительно'), link] : [link];
+    return task.additional && !theme.tasks[index - 1]?.additional
+      ? [node('p', {class: 'side-label'}, 'Дополнительно'), link] : [link];
   }) : [];
   const actions = node('div', {class: 'side-actions'},
     button('Скачать отчёт', () => exportReport(theme)), button('К списку тем', () => { location.hash = ''; }, 'subtle'));
@@ -2856,14 +4075,14 @@ function exportReport(theme) {
       [question.text, optionLabel(question.options, material.answers[i]) || '—'])));
   }
   theme.tasks.forEach((task, i) => {
-    const data = current[`${theme.id}/${i + 1}`] ?? blankTask();
+    const data = current[taskKey(theme, i)] ?? blankTask();
     lines.push('', `## ${theme.id}.${i + 1} ${task.title}`, '', data.check.ok ? 'Проверка пройдена.'
       : data.check.ok === false ? 'Есть ошибки в последней проверке.' : 'Проверка ещё не выполнена.');
     if (data.prediction) lines.push('', '**Прогноз**', '', markdown(data.prediction));
     if (task.answers.length) lines.push('', ...reportTable(['Вопрос', 'Ответ'], task.answers.map(([id, label, options]) =>
       [label, optionLabel(options, data.answers[id]) || '—'])));
     if (data.explanation) lines.push('', '**Вывод студента**', '', markdown(data.explanation));
-    for (const record of Object.values(data.records)) {
+    for (const record of [...Object.values(data.records), ...data.log]) {
       if (!record || !Array.isArray(record.headers) || !Array.isArray(record.rows)) continue;
       lines.push('', `### ${markdown(record.label)}`, '', ...reportTable(record.headers, record.rows.filter(Array.isArray)));
     }
