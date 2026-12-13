@@ -9,19 +9,19 @@
   <style>
 :root {
   color-scheme: light;
-  --bg: #f7f8f5;
-  --surface: #fff;
-  --ink: #1b2724;
-  --muted: #52635e;
-  --accent: #14604d;
-  --accent-strong: #0c4738;
-  --accent-light: #e7f2eb;
-  --line: #dce5df;
-  --grid: #e6ede8;
-  --ser: #365875;
-  --par: #257962;
-  --over: #aa6426;
-  --warn: #9c3e36;
+  --bg: #f3f7fd;
+  --surface: #fcfdff;
+  --ink: #142640;
+  --muted: #435c79;
+  --accent: #245aa4;
+  --accent-strong: #193e79;
+  --accent-light: #e4efff;
+  --line: #d3e2f5;
+  --border: #bdcfe8;
+  --subtle: #f2f7ff;
+  --hover: #eaf3ff;
+  --focus: #3374c5;
+  --warn: #173a73;
   --radius: 12px;
   font: 16px/1.53 system-ui, -apple-system, "Segoe UI", sans-serif;
   color: var(--ink);
@@ -33,8 +33,8 @@ a { color: var(--accent-strong); }
 button, select, input, textarea { font: inherit; }
 button, select, input[type="checkbox"], input[type="range"] { cursor: pointer; }
 button:disabled, input:disabled, select:disabled { cursor: default; opacity: .58; }
-:focus-visible { outline: 3px solid #227b65; outline-offset: 3px; }
-.skip { position: absolute; transform: translateY(-150%); z-index: 4; background: white; padding: 8px; }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+.skip { position: absolute; transform: translateY(-150%); z-index: 4; background: var(--surface); padding: 8px; }
 .skip:focus { transform: none; }
 [hidden] { display: none !important; }
 .shell { width: min(1120px, calc(100% - 72px)); margin-inline: auto; }
@@ -55,7 +55,7 @@ p + p { margin-top: .6em; }
 .hero { display: grid; grid-template-columns: 1fr .91fr; align-items: center; gap: clamp(18px, 5vw, 70px); padding: 20px 0 28px; }
 .hero h1 { font-size: clamp(2.65rem, 5.85vw, 5.15rem); letter-spacing: -.068em; line-height: .99; margin: 13px 0 19px; }
 .hero .lead { font-size: 1.03rem; max-width: 47ch; }
-.hero figure { min-width: 0; background: var(--accent-light); border: 1px solid #d6e5db; border-radius: 16px; padding: 22px 24px 18px; }
+.hero figure { min-width: 0; background: var(--accent-light); border: 1px solid #cbdff9; border-radius: 16px; padding: 22px 24px 18px; }
 .hero figcaption { margin-top: 9px; font-size: .79rem; }
 .hero-title { font-weight: 650; color: var(--accent-strong); font-size: .92rem; }
 .topic-heading { display: flex; justify-content: space-between; align-items: baseline; gap: 15px; margin: 0 0 12px; }
@@ -65,8 +65,8 @@ p + p { margin-top: .6em; }
 .topic-row + .topic-row { border-top: 1px solid var(--line); }
 .topic-row:first-child { border-radius: var(--radius) var(--radius) 0 0; }
 .topic-row:last-child { border-radius: 0 0 var(--radius) var(--radius); }
-.topic-row:hover, .topic-row:focus-visible { background: #f0f7f2; }
-.topic-number { color: var(--accent); font-weight: 720; font-variant-numeric: tabular-nums; font-size: .93rem; display: grid; place-items: center; width: 36px; height: 36px; border: 1px solid #dae7de; border-radius: 8px; }
+.topic-row:hover, .topic-row:focus-visible { background: var(--hover); }
+.topic-number { color: var(--accent); font-weight: 720; font-variant-numeric: tabular-nums; font-size: .93rem; display: grid; place-items: center; width: 36px; height: 36px; border: 1px solid var(--line); border-radius: 8px; }
 .topic-row strong { display: block; font-size: 1.035rem; }
 .topic-row .caption { display: block; font-size: .81rem; }
 .topic-progress { color: var(--muted); font-size: .79rem; white-space: nowrap; }
@@ -79,8 +79,8 @@ p + p { margin-top: .6em; }
 .theme-body { display: grid; grid-template-columns: 208px minmax(0, 1fr); gap: 24px; align-items: start; }
 .side { display: grid; gap: 6px; position: sticky; top: 16px; }
 .side a { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; align-items: baseline; gap: 6px; padding: 9px 10px; text-decoration: none; border: 1px solid transparent; border-radius: 8px; font-size: .88rem; line-height: 1.3; color: var(--ink); }
-.side a:hover { background: #f0f5f0; }
-.side a[aria-current] { border-color: #cbded2; background: var(--accent-light); font-weight: 670; }
+.side a:hover { background: var(--subtle); }
+.side a[aria-current] { border-color: #bed5f3; background: var(--accent-light); font-weight: 670; }
 .side .side-index, .side .passed-mark { color: var(--accent); font-size: .79rem; }
 .side .side-actions { border-top: 1px solid var(--line); display: grid; gap: 8px; padding-top: 13px; margin-top: 9px; }
 .exercise { border: 1px solid var(--line); background: var(--surface); border-radius: var(--radius); min-width: 0; }
@@ -88,14 +88,14 @@ p + p { margin-top: .6em; }
 .exercise > * + * { border-top: 1px solid var(--line); }
 .exercise-title { display: flex; align-items: start; justify-content: space-between; flex-wrap: wrap; gap: 9px 12px; }
 .exercise .lead { margin-top: 8px; max-width: 75ch; font-size: .945rem; }
-.mode { display: inline-flex; align-items: center; gap: 4px; background: #f2f5f2; padding: 3px; border: 1px solid var(--line); border-radius: 8px; }
+.mode { display: inline-flex; align-items: center; gap: 4px; background: var(--subtle); padding: 3px; border: 1px solid var(--line); border-radius: 8px; }
 .mode button { border: 0; color: var(--muted); background: transparent; padding: 3px 8px; font-size: .77rem; border-radius: 5px; }
-.mode button[aria-pressed="true"] { color: var(--accent-strong); font-weight: 660; box-shadow: 0 1px 3px #162b2420; background: white; }
+.mode button[aria-pressed="true"] { color: var(--accent-strong); font-weight: 660; box-shadow: 0 1px 3px #122c5420; background: var(--surface); }
 .formula { margin-top: 11px; color: var(--ink); line-height: 1.7; font-size: .875rem; }
-.formula-line { display: inline-block; margin: 0 12px 3px 0; padding: 2px 6px; border-radius: 4px; background: #f0f5f0; font-variant-numeric: lining-nums; }
+.formula-line { display: inline-block; margin: 0 12px 3px 0; padding: 2px 6px; border-radius: 4px; background: var(--subtle); font-variant-numeric: lining-nums; }
 .frac { display: inline-grid; vertical-align: middle; text-align: center; line-height: 1.15; margin-inline: .12em; }
 .frac > span:first-child { border-bottom: 1px solid currentColor; padding-inline: .13em; }
-.prediction { display: flex; gap: 10px; align-items: end; flex-wrap: wrap; background: #f8faf8; }
+.prediction { display: flex; gap: 10px; align-items: end; flex-wrap: wrap; background: var(--subtle); }
 .prediction .field { flex: 1 1 240px; }
 .experiment { display: grid; grid-template-columns: minmax(145px, .34fr) minmax(0, 1fr); gap: 18px; align-items: start; }
 .controls, .stack, .answer-area { display: grid; gap: 11px; align-content: start; min-width: 0; }
@@ -104,7 +104,7 @@ p + p { margin-top: .6em; }
 .field > span:first-child { font-size: .81rem; color: var(--muted); font-weight: 630; }
 .field .field-value { color: var(--accent-strong); font-weight: 750; }
 select, input:not([type="checkbox"]):not([type="range"]):not([type="file"]), textarea {
-  color: var(--ink); border: 1px solid #ccd9d0; background: white; border-radius: 7px; padding: 6px 8px; width: 100%; min-width: 0; min-height: 35px;
+  color: var(--ink); border: 1px solid var(--border); background: var(--surface); border-radius: 7px; padding: 6px 8px; width: 100%; min-width: 0; min-height: 35px;
 }
 textarea { min-height: 84px; resize: vertical; }
 input[type="range"], input[type="checkbox"], progress { accent-color: var(--accent); }
@@ -114,12 +114,12 @@ input[type="range"] { width: 100%; margin: 0; }
 .button { display: inline-flex; align-items: center; justify-content: center; border: 1px solid transparent; border-radius: 7px; min-height: 35px; padding: 6px 11px; font-size: .835rem; font-weight: 670; line-height: 1.25; text-decoration: none; text-align: center; }
 .button.primary { background: var(--accent); color: white; }
 .button.primary:hover:not(:disabled) { background: var(--accent-strong); }
-.button.secondary { border-color: #cddbd1; background: #f8faf8; color: var(--accent-strong); }
+.button.secondary { border-color: var(--border); background: var(--subtle); color: var(--accent-strong); }
 .button.secondary:hover:not(:disabled) { background: var(--accent-light); }
 .button.subtle { border-color: transparent; background: transparent; color: var(--accent-strong); }
 .button.subtle:hover:not(:disabled) { background: var(--accent-light); }
 .button-row { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; }
-.plot { padding: 10px 10px 6px; border: 1px solid var(--line); background: #fcfdfc; border-radius: 8px; min-width: 0; }
+.plot { padding: 10px 10px 6px; border: 1px solid var(--line); background: var(--surface); border-radius: 8px; min-width: 0; }
 .plot svg, .hero svg { display: block; width: 100%; height: auto; overflow: visible; }
 .plot text, .hero text { font-family: system-ui, sans-serif; fill: var(--muted); }
 .plot figcaption { margin: 0 4px 5px; font-size: .8rem; }
@@ -127,7 +127,7 @@ input[type="range"] { width: 100%; margin: 0; }
 .legend span { display: inline-flex; gap: 5px; align-items: center; }
 .swatch { width: 10px; height: 10px; border-radius: 2px; display: inline-block; flex: none; }
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(99px, 100%), 1fr)); gap: 8px; }
-.stat { display: grid; gap: 2px; padding: 8px 10px; background: #f1f6f2; border-radius: 7px; min-width: 0; }
+.stat { display: grid; gap: 2px; padding: 8px 10px; background: var(--subtle); border-radius: 7px; min-width: 0; }
 .stat strong { font-size: 1.085rem; line-height: 1.2; }
 .stat span { color: var(--muted); font-size: .73rem; }
 .table-frame { overflow-x: auto; }
@@ -135,35 +135,35 @@ table { width: 100%; border-collapse: collapse; font-size: .8rem; font-variant-n
 th, td { padding: 5px 8px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); }
 th { color: var(--muted); font-weight: 660; }
 td:last-child, th:last-child { padding-right: 1px; }
-tbody tr.current { background: #e9f4ed; }
+tbody tr.current { background: var(--hover); }
 .answer-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 179px), 1fr)); gap: 10px; }
 .answer-grid .wide { grid-column: 1 / -1; }
-.status { padding: 7px 10px; border-radius: 6px; background: #eef5f0; color: var(--accent-strong); font-size: .855rem; }
-.status.error, .error-text { color: #842d27; }
-.status.error { background: #faeeeb; }
-.placeholder { min-height: 170px; display: grid; place-content: center; text-align: center; padding: 15px; border: 1px dashed #cddbd2; border-radius: 8px; color: var(--muted); font-size: .87rem; background: #fafcf9; }
+.status { padding: 7px 10px; border-radius: 6px; background: var(--subtle); color: var(--accent-strong); font-size: .855rem; }
+.status.error, .error-text { color: var(--warn); }
+.status.error { background: #e5eeff; border-inline-start: 3px solid var(--warn); }
+.placeholder { min-height: 170px; display: grid; place-content: center; text-align: center; padding: 15px; border: 1px dashed var(--border); border-radius: 8px; color: var(--muted); font-size: .87rem; background: var(--subtle); }
 details { color: var(--muted); font-size: .84rem; }
 summary { color: var(--accent-strong); cursor: pointer; }
 details > :not(summary) { margin-top: 6px; }
 .viz { min-width: 0; }
-.viewport { position: relative; isolation: isolate; overflow: hidden; border-radius: 8px; background: #15241f; }
+.viewport { position: relative; isolation: isolate; overflow: hidden; border-radius: 8px; background: #101f3c; }
 .viewport canvas { display: block; width: 100%; height: auto; }
 .viewport canvas + canvas { position: absolute; inset: 0; }
 progress { width: 100%; height: 9px; }
 .inline-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 .dots { display: grid; grid-template-columns: repeat(16, 1fr); gap: 4px; padding: 6px 0; }
-.dot { height: 8px; border-radius: 2px; background: #dfebe2; }
+.dot { height: 8px; border-radius: 2px; background: var(--line); }
 .playback { margin: 5px 0 3px; }
 .playback select { width: auto; min-height: 30px; font-size: .8rem; }
 .playback .button { min-height: 30px; }
 .playback .clock { font: .81rem/1.5 system-ui; color: var(--muted); min-width: 60px; }
 .plan-board { display: grid; gap: 5px; }
-.plan-lane { display: flex; gap: 7px; flex-wrap: wrap; align-items: center; border: 1px dashed #a9c5b5; border-radius: 6px; padding: 7px; min-height: 45px; font-size: .79rem; }
+.plan-lane { display: flex; gap: 7px; flex-wrap: wrap; align-items: center; border: 1px dashed #a7c2e5; border-radius: 6px; padding: 7px; min-height: 45px; font-size: .79rem; }
 .plan-lane.drag-over { background: var(--accent-light); }
-.plan-card { background: #e2efe7; border-radius: 4px; padding: 3px 8px; cursor: grab; }
+.plan-card { background: var(--accent-light); border-radius: 4px; padding: 3px 8px; cursor: grab; }
 .plan-card:active { cursor: grabbing; }
 dialog { width: min(490px, calc(100% - 24px)); max-height: 90vh; overflow: auto; padding: 22px; border: 1px solid var(--line); border-radius: 12px; color: var(--ink); }
-dialog::backdrop { background: #182b2580; }
+dialog::backdrop { background: #152c5080; }
 .dialog-title { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 @media (max-width: 950px) {
   .shell { width: calc(100% - 42px); }
@@ -199,6 +199,18 @@ dialog::backdrop { background: #182b2580; }
 .prediction.is-recorded { padding-block: 9px; }
 .prediction.is-recorded details { width: 100%; }
 .prediction.is-recorded label { margin-top: 7px; }
+.side .study-link { grid-template-columns: minmax(0, 1fr) auto; }
+.study-reading, .study-check, .study-form, .study-questions { display: grid; gap: 12px; }
+.study-lines { margin: 0; }
+.study-lines > div { display: grid; grid-template-columns: minmax(132px, 1fr) minmax(0, 3.4fr); gap: 8px 18px; padding-block: 10px; }
+.study-lines > div + div { border-top: 1px solid var(--line); }
+.study-lines dt { font-weight: 680; color: var(--accent-strong); }
+.study-lines dd { margin: 0; }
+.study-questions label > span:first-child { font-size: .88rem; color: var(--ink); }
+.study-feedback:empty { display: none; }
+@media (max-width: 470px) {
+  .study-lines > div { grid-template-columns: 1fr; gap: 3px; }
+}
 </style>
 </head>
 <body>
@@ -207,7 +219,7 @@ dialog::backdrop { background: #182b2580; }
     <div class="shell header-layout">
       <a class="brand" href="#" aria-label="Практикум, главная">
         <svg viewBox="0 0 32 32" width="32" height="32" aria-hidden="true">
-          <rect width="32" height="32" rx="8" fill="#14604d"/>
+          <rect width="32" height="32" rx="8" fill="var(--accent)"/>
           <path d="M8 10h16M8 16h10m3 0h3M8 22h6m3 0h7" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/>
         </svg>
         <span>Практикум</span>
@@ -624,9 +636,12 @@ async function benchmarkPixels(settings, signal, progress, onRow) {
 }
 
 // src/ui.mjs
-const tones = {green: '#257962', dark: '#154e43', blue: '#365875', ochre: '#aa6426',
-  red: '#a44a42', grid: '#dce6df', muted: '#52635e', gray: '#8ea19a'};
-const seriesColors = [tones.green, tones.blue, tones.ochre, '#7b5795', '#4b828b', '#a25d75'];
+const tones = {
+  navy: '#152c56', blue: '#31528f', primary: '#245fa9', steel: '#41688e',
+  notice: '#244786', mid: '#58779a', grid: '#d3e2f5', muted: '#435c79',
+  wash: '#edf4fe', edge: '#bfd2ec'
+};
+const seriesColors = [tones.primary, tones.navy, tones.steel, '#28427f', '#3b5f9e', '#28547d'];
 
 function node(tag, attrs = {}, ...children) {
   const element = document.createElement(tag);
@@ -726,8 +741,8 @@ function xyPlot({series, xTitle, yTitle, marker, rule, scatter = false, xMin, yM
   }
   if (rule) {
     const y = Y(rule.value);
-    svg.append(vector('line', {x1: left, x2: width - right, y1: y, y2: y, stroke: tones.red, 'stroke-dasharray': '5 4'}));
-    drawLabel(svg, width - right - 4, y - 5, rule.label, {'text-anchor': 'end', style: `fill:${tones.red}`});
+    svg.append(vector('line', {x1: left, x2: width - right, y1: y, y2: y, stroke: tones.notice, 'stroke-dasharray': '5 4'}));
+    drawLabel(svg, width - right - 4, y - 5, rule.label, {'text-anchor': 'end', style: `fill:${tones.notice}`});
   }
   for (const [index, line] of series.entries()) {
     const color = line.color ?? seriesColors[index % seriesColors.length];
@@ -767,17 +782,18 @@ function timelineView(lanes, time, options = {}) {
   lanes.forEach((lane, index) => {
     const y = top + laneHeight * index;
     drawLabel(svg, 1, y + 15, `${options.unit ?? 'Узел'} ${index + 1}`);
-    svg.append(vector('rect', {x: left, y: y + 2, width: width - left - right, height: 19, rx: 2, fill: '#edf2ee'}));
+    svg.append(vector('rect', {x: left, y: y + 2, width: width - left - right, height: 19, rx: 2, fill: tones.wash}));
     lane.forEach(job => {
-      const color = job.interrupted ? tones.red : job.color ?? seriesColors[hashColor(job.id) % seriesColors.length];
+      const color = job.interrupted ? tones.notice : job.color ?? seriesColors[hashColor(job.id) % seriesColors.length];
       const rect = vector('rect', {x: X(job.start), y: y + 2, width: (job.end - job.start) * scale, height: 19,
-        rx: 1, fill: color, stroke: '#fff', 'stroke-width': .4});
+        rx: 1, fill: job.interrupted ? tones.wash : color, stroke: job.interrupted ? color : '#fff',
+        'stroke-width': job.interrupted ? 1.4 : .4, 'stroke-dasharray': job.interrupted ? '3 2' : ''});
       rect.append(vector('title', {}, `${options.job ?? 'Операция'} ${job.id}: ${fmt(job.start)}–${fmt(job.end)}${job.interrupted ? ' (прервана)' : ''}`));
       svg.append(rect);
       let label;
       if ((job.end - job.start) * scale >= 21) {
         label = vector('text', {x: X((job.start + job.end) / 2), y: y + 15, 'text-anchor': 'middle',
-          'font-size': 10, style: 'fill:white'}, job.id);
+          'font-size': 10, style: job.interrupted ? `fill:${tones.notice}` : 'fill:white'}, job.id);
         svg.append(label);
       }
       clips.push({job, rect, label});
@@ -788,11 +804,11 @@ function timelineView(lanes, time, options = {}) {
   if (options.failure !== undefined) {
     events.add(options.failure);
     const x = X(options.failure);
-    svg.append(vector('line', {x1: x, x2: x, y1: 9, y2: bottom, stroke: tones.red, 'stroke-width': 2, 'stroke-dasharray': '5 3'}));
+    svg.append(vector('line', {x1: x, x2: x, y1: 9, y2: bottom, stroke: tones.notice, 'stroke-width': 2, 'stroke-dasharray': '5 3'}));
     drawLabel(svg, x + (x > width - 58 ? -4 : 4), 11, 'Сбой', {'text-anchor': x > width - 58 ? 'end' : 'start'});
   }
   drawLabel(svg, width - right, bottom + 36, options.axis ?? 'Условное время', {'text-anchor': 'end'});
-  const cursor = vector('line', {y1: top, y2: bottom, stroke: tones.dark, 'stroke-width': 1.3});
+  const cursor = vector('line', {y1: top, y2: bottom, stroke: tones.navy, 'stroke-width': 1.3});
   svg.append(cursor);
   const plot = figure(svg);
   const play = playback(time, [...events], value => {
@@ -880,7 +896,7 @@ const frameMetrics = '<span class="formula-line">S(n) = <span class="frac"><span
 
 function gameProfile(point, target) {
   const values = [point.serial, point.parallel, point.overhead];
-  const colors = [tones.blue, tones.green, tones.ochre];
+  const colors = [tones.navy, tones.primary, tones.steel];
   const names = ['Последовательная работа', 'Параллельная работа', 'Накладные расходы'];
   const budget = 1000 / target;
   const svg = vector('svg', {viewBox: '0 0 560 93', role: 'img', 'aria-label': `Состав кадра, ${fmt(point.time)} мс`});
@@ -896,8 +912,8 @@ function gameProfile(point, target) {
     left += value;
   });
   const x = X(budget);
-  svg.append(vector('line', {x1: x, x2: x, y1: 20, y2: 66, stroke: tones.red, 'stroke-width': 2, 'stroke-dasharray': '4 3'}));
-  drawLabel(svg, x, 14, `Бюджет ${fmt(budget)} мс`, {'text-anchor': x > 430 ? 'end' : 'middle', style: `fill:${tones.red}`});
+  svg.append(vector('line', {x1: x, x2: x, y1: 20, y2: 66, stroke: tones.notice, 'stroke-width': 2, 'stroke-dasharray': '4 3'}));
+  drawLabel(svg, x, 14, `Бюджет ${fmt(budget)} мс`, {'text-anchor': x > 430 ? 'end' : 'middle', style: `fill:${tones.notice}`});
   drawLabel(svg, 14, 81, '0 мс');
   return node('div', {class: 'stack'}, figure(svg), legend(names.map((name, i) => [name, colors[i]])));
 }
@@ -994,12 +1010,12 @@ const theme4 = {
             return [labels[i], fmt(point.time), fmt(point.fps)];
           });
           const lines = cases.map((parameters, i) => pointLine(labels[i], n => frame(n, parameters).time,
-            i === 3 ? tones.gray : seriesColors[i], i === 3 ? '5 4' : undefined));
+            i === 3 ? tones.mid : seriesColors[i], [undefined, '8 3', '3 3', '8 3 2 3'][i]));
           fill(ctx.view, mode() === 'time'
             ? xyPlot({...gameAxes, series: lines, yTitle: 'Время кадра, мс', marker: cores(), rule: {value: 1000 / 60, label: '60 FPS'}})
             : xyPlot({...gameAxes, yTitle: 'Ускорение', marker: cores(), series: [
               pointLine('Амдал, выбранная f', n => amdahl(n, f)),
-              pointLine('С обменом при той же f, T(1) = 48 мс', n => frame(n, [48 * f, 48 * (1 - f), .6]).speedup, tones.ochre)
+              pointLine('С обменом при той же f, T(1) = 48 мс', n => frame(n, [48 * f, 48 * (1 - f), .6]).speedup, tones.steel, '5 4')
             ]}),
           mode() === 'time' ? table(headers, rows) : caption(f === 0
             ? 'При f = 0 идеальное ускорение равно n и растёт без конечного предела.'
@@ -1047,7 +1063,7 @@ const theme4 = {
           const target = limit();
           const {points, allowed} = configurations([s(), p(), h()], target);
           const selected = points.find(point => point.n === cores());
-          const lines = [{name: 'В бюджете', color: tones.green, data: []}, {name: 'Выше бюджета', color: tones.gray, data: []}];
+          const lines = [{name: 'В бюджете', color: tones.primary, data: []}, {name: 'Выше бюджета', color: tones.mid, data: []}];
           for (const point of points) lines[Number(point.time > 1000 / target + modelEpsilon)].data.push({x: point.cost, y: point.time, label: String(point.n)});
           const headers = ['Ядра', 'Мс', 'FPS', 'Ядро·мс'];
           const rows = points.map(point => [point.n, fmt(point.time), fmt(point.fps), fmt(point.cost)]);
@@ -1092,7 +1108,7 @@ const theme4 = {
           for (let i = 0; i < Math.min(60, Math.ceil(objects() / 100)); i++) {
             const dot = node('i', {class: 'dot'});
             const amount = Math.max(0, Math.min(1, (displayed - i * 100) / 100));
-            dot.style.background = `linear-gradient(90deg, ${tones.green} ${amount * 100}%, #dfebe2 ${amount * 100}%)`;
+            dot.style.background = `linear-gradient(90deg, ${tones.primary} ${amount * 100}%, #d3e2f5 ${amount * 100}%)`;
             dots.append(dot);
           }
           const headers = ['Объекты', 'Вместимость', 'Мс', 'В бюджете', 'S Густавсона'];
@@ -1132,13 +1148,16 @@ const theme4 = {
 
 // src/farm.mjs
 
+// Keep palette IDs stable for saved settings and exported progress.
 const palettes = {
-  magma: ['#141221', '#44235d', '#a33269', '#ed7958', '#f9d984'],
-  viridis: ['#201436', '#334d83', '#25877f', '#72b15b', '#eade59'],
-  ocean: ['#0f1b28', '#16495d', '#167b8d', '#6bb5af', '#d2ebe1'],
-  graphite: ['#151923', '#39404d', '#636e7b', '#a8b1b8', '#f1f3eb']
+  magma: ['#07152f', '#142e68', '#205bb9', '#4f9af5', '#d6ecff'],
+  viridis: ['#102344', '#204a83', '#3783c5', '#7bbdf3', '#eff8ff'],
+  ocean: ['#071e3c', '#144c81', '#267bbd', '#70b5e9', '#d1f1ff'],
+  graphite: ['#10182b', '#293d61', '#526d97', '#92a9cb', '#e3edff']
 };
-const paletteOptions = [['magma', 'Магма'], ['viridis', 'Виридис'], ['ocean', 'Океан'], ['graphite', 'Графит']];
+const paletteOptions = [['magma', 'Глубокий синий'], ['viridis', 'Небесный'],
+  ['ocean', 'Ледяной'], ['graphite', 'Чернильный']];
+const heatColors = ['#e5effe', '#a8c7f1', '#4c7dbb', '#182f66'];
 const workerOptions = [0, 1, 2, 4, 8].map(n => [n, n ? `Пул × ${n}` : 'Последовательно']);
 const tileOptions = [40, 80, 160];
 const strategyOptions = [['static', 'Статическая'], ['dynamic', 'Динамическая'], ['heavy', 'Тяжёлые сначала']];
@@ -1156,7 +1175,7 @@ function interpolate(colors, ratio) {
 function colorTable(palette, limit) {
   const colors = palettes[palette].map(rgb);
   return Array.from({length: limit + 1}, (_, n) => n === limit
-    ? [14, 17, 24] : interpolate(colors, Math.log(n + 1) / Math.log(limit + 1)));
+    ? [8, 19, 45] : interpolate(colors, Math.log(n + 1) / Math.log(limit + 1)));
 }
 function paintTile(canvas, tile, pixels, colors) {
   const context = canvas.getContext('2d');
@@ -1186,12 +1205,14 @@ function makeViewport() {
     for (const tile of tiles) {
       const y = grid.height - tile.y - tile.h;
       if (phases[tile.id] === 'working') {
-        context.fillStyle = '#d6a53f56';
+        context.fillStyle = '#549bff80';
         context.fillRect(tile.x, y, tile.w, tile.h);
       }
-      context.strokeStyle = phases[tile.id] === 'finished' ? '#ccf0de99' : '#f5e1b599';
+      context.setLineDash(phases[tile.id] === 'pending' ? [3, 3] : []);
+      context.strokeStyle = phases[tile.id] === 'working' ? '#8bbfff' : '#d9ebff99';
       context.strokeRect(tile.x + .5, y + .5, tile.w - 1, tile.h - 1);
     }
+    context.setLineDash([]);
   }
   function queueGrid() {
     if (!grid.hidden && !raf) raf = requestAnimationFrame(paintGrid);
@@ -1304,7 +1325,7 @@ function mountImage(ctx, project) {
     exportImage.disabled = true;
     renderMemory.delete(ctx.memoryKey);
     resetViewport(options);
-    fill(badge, caption('Сетка показывает блоки текущего запуска. Янтарным отмечены тайлы в работе.'));
+    fill(badge, caption('Тайлы в работе подсвечены. Пунктир отмечает тайлы в очереди.'));
     let measured;
     let used = options.workers;
     let workerUnavailable = false;
@@ -1380,22 +1401,22 @@ function heatMap(result, width, height) {
   const scale = 520 / width;
   const svg = vector('svg', {viewBox: `0 0 520 ${height * scale}`, role: 'img', 'aria-label': 'Фактические обновления z по тайлам'});
   const max = Math.max(...result.work);
-  const gradient = ['#e1ece4', '#98c4af', '#397e69', '#153c35'].map(rgb);
+  const gradient = heatColors.map(rgb);
   for (const tile of result.tiles) {
     const updates = result.work[tile.id];
     const rect = vector('rect', {x: tile.x * scale, y: (height - tile.y - tile.h) * scale, width: tile.w * scale,
-      height: tile.h * scale, fill: `rgb(${interpolate(gradient, updates / max).join(',')})`, stroke: '#fafcfb', 'stroke-width': '.75'});
+      height: tile.h * scale, fill: `rgb(${interpolate(gradient, updates / max).join(',')})`, stroke: '#f3f7fd', 'stroke-width': '.75'});
     rect.append(vector('title', {}, `Тайл ${tile.id}: ${fmt(updates, 0)} обновлений`));
     svg.append(rect);
   }
   return node('div', {class: 'stack'}, figure(svg, 'Тепловая карта. Насыщенность показывает число обновлений z.'),
-    legend([[`Минимум ${fmt(Math.min(...result.work), 0)}`, '#e1ece4'], [`Максимум ${fmt(max, 0)}`, '#153c35']]));
+    legend([[`Минимум ${fmt(Math.min(...result.work), 0)}`, heatColors[0]], [`Максимум ${fmt(max, 0)}`, heatColors.at(-1)]]));
 }
 function savedCanvas(result, saved, settings) {
   const {width, height, limit, palette} = settings;
   const canvas = node('canvas', {width, height, role: 'img', 'aria-label': `Снимок на момент сбоя. Сохранено ${saved.size} тайлов.`});
   const context = canvas.getContext('2d');
-  context.fillStyle = '#e5ece7';
+  context.fillStyle = tones.grid;
   context.fillRect(0, 0, width, height);
   const colors = colorTable(palette, limit);
   for (const tile of result.tiles) {
@@ -1582,7 +1603,7 @@ const theme5 = {
           const model = recoverJobs(farmJobs(reference), n, at / 100);
           const gain = model.restartTime - model.time;
           const timeLanes = model.lanes.map(lane => lane.map(tile => ({
-            ...tile, color: tile.start < model.failure ? tones.green : tones.blue
+            ...tile, color: tile.start < model.failure ? tones.navy : tones.blue
           })));
           const heads = ['Сценарий', 'Полное время, усл. ед.'];
           const rows = [['Без сбоя', fmt(model.initial.time)], ['С сохранением', fmt(model.time)], ['Полный перезапуск', fmt(model.restartTime)]];
@@ -1590,7 +1611,7 @@ const theme5 = {
             ['Прервано', String(model.interrupted.size)], ['К перерасчёту', String(model.remaining.length)]),
           table(heads, rows),
           timelineView(timeLanes, model.time, {failure: model.failure, job: 'Тайл', signal: ctx.signal}),
-          legend([['Прервано', tones.red], ['Сохранено до сбоя', tones.green], ['Вычислено после сбоя', tones.blue]]),
+          legend([['Прервано (пунктир)', tones.wash], ['Сохранено до сбоя', tones.navy], ['Вычислено после сбоя', tones.blue]]),
           savedCanvas(reference, model.completed, imageBase), caption(`Снимок в момент отказа узла ${n}. Пустые области нужно вычислить.`));
           ctx.record(`Отказ на ${at} % · ${n} узлов`, heads,
             [...rows, ['Сохранено, тайлы', model.completed.size], ['Прервано, тайлы', model.interrupted.size], ['К перерасчёту, тайлы', model.remaining.length]],
@@ -1737,7 +1758,7 @@ function sumDiagram(ctx, values, size) {
   const highlights = [];
   for (const [index, group] of groups.entries()) {
     const width = group.values.length * gap - 5;
-    const box = vector('rect', {x: X(offset) - gap / 2 + 2.5, y: 87, width, height: 32, rx: 5, fill: '#e4efe8'});
+    const box = vector('rect', {x: X(offset) - gap / 2 + 2.5, y: 87, width, height: 32, rx: 5, fill: tones.wash});
     svg.append(box);
     highlights.push(box);
     group.values.forEach((value, i) => {
@@ -1755,9 +1776,9 @@ function sumDiagram(ctx, values, size) {
     const y = 110 + index * 38;
     for (const value of level) {
       for (const child of value.children ?? []) {
-        layer.append(vector('line', {x1: X(child.x), x2: X(value.x), y1: y - 34, y2: y - 19, stroke: tones.gray}));
+        layer.append(vector('line', {x1: X(child.x), x2: X(value.x), y1: y - 34, y2: y - 19, stroke: tones.mid}));
       }
-      layer.append(vector('rect', {x: X(value.x) - 14, y: y - 15, width: 28, height: 21, rx: 4, fill: '#164e40'}));
+      layer.append(vector('rect', {x: X(value.x) - 14, y: y - 15, width: 28, height: 21, rx: 4, fill: tones.navy}));
       drawLabel(layer, X(value.x), y, String(value.sum), {'text-anchor': 'middle', style: 'fill:white'});
     }
     svg.append(layer);
@@ -1891,22 +1912,22 @@ function networkView(ctx, kind, n, edges, path, failed, start, end) {
   edges.forEach(([a, b]) => {
     const [[x1, y1], [x2, y2]] = [positions[a], positions[b]];
     const off = a === failed || b === failed;
-    svg.append(vector('line', {x1, y1, x2, y2, stroke: off ? '#caa9a5' : '#9eb6ab', 'stroke-width': off ? 1 : 1.4,
+    svg.append(vector('line', {x1, y1, x2, y2, stroke: off ? tones.edge : tones.mid, 'stroke-width': off ? 1 : 1.4,
       'stroke-dasharray': off ? '5 4' : ''}));
   });
   if (path) svg.append(vector('polyline', {points: path.map(i => positions[i].join(',')).join(' '),
-    stroke: tones.green, fill: 'none', 'stroke-width': 3}));
+    stroke: tones.primary, fill: 'none', 'stroke-width': 3}));
   positions.forEach(([x, y], i) => {
     const selected = i === start || i === end;
     const off = i === failed;
-    const dot = vector('circle', {cx: x, cy: y, r: 16, fill: off ? '#f5e1df' : selected ? tones.dark : '#f8faf8',
-      stroke: off ? tones.red : tones.green, 'stroke-width': 1.5});
+    const dot = vector('circle', {cx: x, cy: y, r: 16, fill: off ? tones.edge : selected ? tones.navy : tones.wash,
+      stroke: off ? tones.notice : tones.primary, 'stroke-width': 1.5});
     svg.append(dot);
     drawLabel(svg, x, y + 4, String(i + 1), {'text-anchor': 'middle', 'font-size': 12, style: selected && !off ? 'fill:white' : ''});
   });
   const plot = figure(svg, 'Тёмные узлы — отправитель и получатель. Пунктиром показаны отключённые линии.');
   if (path && path.length > 1) {
-    const packet = vector('circle', {r: 5, fill: tones.ochre, stroke: '#fff', 'stroke-width': 1.5});
+    const packet = vector('circle', {r: 5, fill: tones.notice, stroke: '#fff', 'stroke-width': 1.5});
     svg.append(packet);
     const hops = path.length - 1;
     plot.append(playback(hops, Array.from({length: hops + 1}, (_, i) => i), time => {
@@ -2024,7 +2045,7 @@ function dependencyFigure(jobs, critical) {
       const x = x2 - dx * 22, y = y2 - dy * 22;
       const edge = critical.path.indexOf(job.id);
       const isCritical = edge > 0 && critical.path[edge - 1] === previous;
-      const color = isCritical ? tones.ochre : tones.gray;
+      const color = isCritical ? tones.notice : tones.mid;
       svg.append(vector('line', {x1: x1 + dx * 23, y1: y1 + dy * 23, x2: x, y2: y, stroke: color,
         'stroke-width': isCritical ? 2.5 : 1.5}));
       const head = [[x, y], [x - 8 * dx + 4 * dy, y - 8 * dy - 4 * dx], [x - 8 * dx - 4 * dy, y - 8 * dy + 4 * dx]];
@@ -2033,7 +2054,7 @@ function dependencyFigure(jobs, critical) {
   }
   for (const job of jobs) {
     const [x, y] = positions[job.id];
-    svg.append(vector('circle', {cx: x, cy: y, r: 20, fill: critical.path.includes(job.id) ? '#f5e8dc' : '#e5f1ed'}));
+    svg.append(vector('circle', {cx: x, cy: y, r: 20, fill: critical.path.includes(job.id) ? '#c8dcfa' : tones.wash}));
     drawLabel(svg, x, y + 4, `${job.id} · ${job.duration}`, {'text-anchor': 'middle', 'font-weight': 680});
   }
   return figure(svg, 'Стрелки показывают зависимости. Цветом выделен критический путь.');
@@ -2113,7 +2134,7 @@ function barrierPlan(enabled) {
   const first = [6, 2], second = [2, 7];
   const lanes = first.map((end, i) => {
     const start = enabled ? Math.max(...first) : end;
-    return [{id: 'I', start: 0, end, color: tones.blue}, {id: 'II', start, end: start + second[i], color: tones.green}];
+    return [{id: 'I', start: 0, end, color: tones.blue}, {id: 'II', start, end: start + second[i], color: tones.primary}];
   });
   const time = Math.max(...lanes.map(lane => lane[1].end));
   return {lanes, time, idle: first.map((end, i) => time - end - second[i])};
@@ -2253,6 +2274,75 @@ const theme3 = {
   ]
 };
 
+// src/materials.mjs
+const studyMaterials = {
+  1: {
+    source: 'Методичка «Математические основы параллельных вычислений», пара 1, с. 3–4.',
+    sections: [
+      ['Параллельная работа', 'На одном ядре задачи могут чередоваться. При параллельной работе вычислители выполняют операции одновременно. Независимые задачи можно раздать разным ядрам.'],
+      ['Распределение', 'Если одинаковые задачи делятся не поровну, часть ядер получит на одну задачу больше. Например, пять файлов на двух ядрах можно распределить как три и два. Общее время задаёт самое загруженное ядро.'],
+      ['Общая память', 'Прибавление к счётчику состоит из чтения, изменения и записи. Если оба потока прочитают старое значение, одна запись может затереть другую. Синхронизация позволяет одному потоку завершить всю операцию до начала следующей.']
+    ],
+    questions: [
+      {text: 'Семь одинаковых файлов делят поровну, насколько возможно, между двумя ядрами. Сколько файлов получит самое загруженное ядро?', answer: 4, section: 1},
+      {text: 'Что помогает избежать потери прибавления к общему счётчику?', answer: 'sync', section: 2,
+        options: [['order', 'Запись в произвольном порядке'], ['sync', 'Выполнение чтения, прибавления и записи целиком одним потоком'], ['more', 'Добавление ещё одного потока']]}
+    ]
+  },
+  2: {
+    source: 'Методичка «Математические основы параллельных вычислений», пара 2, с. 1–4.',
+    sections: [
+      ['Узлы и маршруты', 'В кластере каждый компьютер хранит данные в своей памяти. Узлы передают результаты по сети. Топология описывает, какие пары узлов соединены напрямую.'],
+      ['Цена и надёжность', 'В линии пакет идёт по цепочке. Кольцо даёт обходной путь. В звезде обмен идёт через центр, поэтому при отказе центра крайние узлы теряют связь. Полная сеть даёт прямую связь между каждой парой и требует больше линий. В гиперкубе напрямую соединены адреса, различающиеся одним битом.'],
+      ['Время передачи', 'В учебной модели все линии передают пакет за одинаковое время. Умножьте число переходов по маршруту на задержку одной линии.']
+    ],
+    questions: [
+      {text: 'Какой отказ лишит периферийные узлы звезды связи друг с другом?', answer: 'center', section: 1,
+        options: [['leaf', 'Отказ одного периферийного узла'], ['all', 'Только отказ всех узлов сразу'], ['center', 'Отказ центрального узла']]},
+      {text: 'Маршрут состоит из трёх переходов. Один переход занимает 2 мс. Сколько миллисекунд займёт передача?', answer: 6, section: 2}
+    ]
+  },
+  3: {
+    source: 'Методичка «Математические основы параллельных вычислений», пара 3, с. 6–8.',
+    sections: [
+      ['Зависимости', 'Следующую операцию можно начать, когда готовы все нужные ей результаты. Критический путь — самая длительная цепочка таких операций. Даже при свободных ядрах этапы одной цепочки выполняются по очереди.'],
+      ['Распределение работы', 'При статической раздаче задания назначены заранее. При динамической свободное ядро берёт следующее задание из очереди. Если задачи независимы, общее время определяется последним завершением.'],
+      ['Барьер и ожидание', 'Общий барьер заставляет ждать завершения этапа на всех ядрах. Он нужен, если каждому ядру потребуются результаты остальных. При обработке независимых данных ядра могут переходить дальше по отдельности. Если участники ждут действий друг друга и никто не может продолжить, возникает взаимная блокировка.']
+    ],
+    questions: [
+      {text: 'Подготовка занимает 1 такт, затем две независимые операции занимают 2 и 4 такта, а сборка после обеих занимает 1 такт. Сколько тактов длится критический путь?', answer: 6, section: 0},
+      {text: 'Два ядра обрабатывают разные файлы. Каждому ядру для следующего этапа достаточно своего результата. Нужен ли общий барьер?', answer: 'local', section: 2,
+        options: [['all', 'Да, второй этап должен начинаться одновременно'], ['local', 'Нет, каждое ядро может продолжить после своего первого этапа'], ['equal', 'Да, если первый этап займёт разное время']]}
+    ]
+  },
+  4: {
+    source: 'Методичка «Математические основы параллельных вычислений», пара 4, с. 1–3.',
+    sections: [
+      ['Время кадра', 'Для заданной частоты бюджет одного кадра в миллисекундах равен 1000 / FPS. Чтобы достичь цели, модельное время кадра должно укладываться в бюджет.'],
+      ['Ускорение и затраты', 'Ускорение — время на одном ядре, делённое на время на нескольких. Эффективность — ускорение, делённое на число ядер. Стоимость в ядро-миллисекундах — время кадра, умноженное на число выделенных ядер.'],
+      ['Ограничения', 'Закон Амдала учитывает последовательную часть, которая сохраняет длительность при добавлении ядер. Координация и обмен занимают дополнительное время. При масштабировании можно использовать новые ядра для увеличения объёма работы в том же бюджете кадра.']
+    ],
+    questions: [
+      {text: 'Поставили цель 50 FPS. Сколько миллисекунд отведено на один кадр?', answer: 20, section: 0},
+      {text: 'Какой этап по модели Амдала сохранит свою длительность при увеличении числа ядер?', answer: 'serial', section: 2,
+        options: [['parallel', 'Равномерно разделённые вычисления'], ['serial', 'Последовательный этап'], ['sync', 'Дополнительная координация ядер']]}
+    ]
+  },
+  5: {
+    source: 'Методичка «Математические основы параллельных вычислений», пара 5, с. 4–6.',
+    sections: [
+      ['Тайлы', 'Изображение делят на прямоугольные блоки. Каждый пиксель фрактала можно вычислить отдельно, поэтому итоговый массив значений зависит от параметров изображения, а размер тайла определяет только разбиение.'],
+      ['Нагрузка и проверка', 'Разные области фрактала требуют разного числа итераций. Динамическая очередь отдаёт следующий блок свободному работнику. Результат параллельной обработки проверяют по значениям пикселей последовательного эталона.'],
+      ['Восстановление', 'Сохранённый тайл можно вставить в итоговое изображение по его координатам. После сбоя вычисляют оставшиеся тайлы, в том числе те, которые выполнялись в момент прерывания и ещё не были сохранены.']
+    ],
+    questions: [
+      {text: 'Что должно совпасть после смены размера тайла при тех же параметрах фрактала?', answer: 'pixels', section: 0,
+        options: [['blocks', 'Число тайлов'], ['time', 'Время вычисления'], ['pixels', 'Значения всех пикселей']]},
+      {text: 'Ферма успела сохранить 72 из 100 тайлов. Сколько тайлов нужно вычислить после сбоя?', answer: 28, section: 2}
+    ]
+  }
+};
+
 // src/app.mjs
 
 const themes = [theme1, theme2, theme3, theme4, theme5];
@@ -2291,7 +2381,13 @@ function stateObject(value) {
     if (!/^[1-9]\d{0,3}$/.test(journal) || !exercises || typeof exercises !== 'object') continue;
     const profile = clean.profiles[journal] = {};
     for (const [key, data] of Object.entries(exercises)) {
-      if (!/^[1-5]\/[1-5]$/.test(key) || !data || typeof data !== 'object') continue;
+      if (!/^[1-5]\/(?:[1-5]|materials)$/.test(key) || !data || typeof data !== 'object') continue;
+      if (key.endsWith('/materials')) {
+        const questions = studyMaterials[key[0]].questions;
+        const answers = questions.map((_, i) => typeof data.answers?.[i] === 'string' ? data.answers[i].slice(0, 40) : '');
+        profile[key] = {answers, passed: data.passed === true && questions.every((question, i) => materialAnswerMatches(question, answers[i]))};
+        continue;
+      }
       const task = blankTask();
       for (const name of ['settings', 'answers', 'evidence', 'records', 'check']) {
         const part = data[name];
@@ -2325,31 +2421,38 @@ try {
 function blankTask() {
   return {settings: {}, answers: {}, evidence: {}, records: {}, check: {}, prediction: '', explanation: '', started: false};
 }
+function materialAnswerMatches(question, answer) {
+  return typeof question.answer === 'number' ? numberOf(answer) === question.answer : answer === question.answer;
+}
+function getMaterial(theme) {
+  return state.profiles[state.journal]?.[`${theme.id}/materials`];
+}
 function progressOf(theme) {
   const tasks = theme.tasks.filter(task => !task.additional);
   const completed = tasks.filter((task, index) => state.profiles[state.journal]?.[`${theme.id}/${index + 1}`]?.check?.ok === true).length;
   return {completed, total: tasks.length};
 }
 function route() {
-  const match = /^#([1-5])(?:\/([1-5]))?$/.exec(location.hash);
+  const match = /^#([1-5])(?:\/([1-5]|materials))?$/.exec(location.hash);
   if (!match) return {};
   const theme = themes[Number(match[1]) - 1];
-  return {theme, index: Math.min(theme.tasks.length, Number(match[2] || 1)) - 1};
+  const index = match[2] === 'materials' ? null : Math.min(theme.tasks.length, Number(match[2] || 1)) - 1;
+  return {theme, index};
 }
 function homeDiagram() {
   const svg = vector('svg', {viewBox: '0 0 430 177', role: 'img', 'aria-label': 'Четыре независимые одинаковые задачи на одном и четырёх ядрах'});
   const start = 85, laneWidth = 316, taskWidth = laneWidth / 4;
-  const colors = [tones.dark, '#35816b', '#5a9b87', '#27715d'];
+  const colors = [tones.navy, tones.primary, tones.steel, tones.blue];
   for (let i = 0; i <= 4; i++) {
     const x = start + i * taskWidth;
-    svg.append(vector('line', {x1: x, x2: x, y1: 11, y2: 144, stroke: '#c4dacd', 'stroke-dasharray': '3 4'}));
+    svg.append(vector('line', {x1: x, x2: x, y1: 11, y2: 144, stroke: tones.edge, 'stroke-dasharray': '3 4'}));
     drawLabel(svg, x, 161, String(i), {'text-anchor': 'middle', 'font-size': 11});
   }
   const groups = [{text: '1 ядро', y: 16, lanes: 1}, {text: '4 ядра', y: 53, lanes: 4}];
   for (const {text, y, lanes} of groups) {
     drawLabel(svg, 0, y + 14, text, {'font-size': 12, 'font-weight': 670});
     for (let lane = 0; lane < lanes; lane++) {
-      svg.append(vector('rect', {x: start, y: y + lane * 23, width: laneWidth, height: 18, rx: 4, fill: '#d8e8dd'}));
+      svg.append(vector('rect', {x: start, y: y + lane * 23, width: laneWidth, height: 18, rx: 4, fill: tones.grid}));
     }
     for (let i = 0; i < 4; i++) {
       const x = start + (lanes === 1 ? i * taskWidth : 0);
@@ -2368,7 +2471,7 @@ function showHome() {
   const total = totals.reduce((sum, item) => sum + item.total, 0);
   const cards = themes.map((theme, index) => {
     const progress = totals[index];
-    return node('a', {class: 'topic-row', href: `#${theme.id}/1`},
+    return node('a', {class: 'topic-row', href: `#${theme.id}/${getMaterial(theme)?.passed ? '1' : 'materials'}`},
       node('span', {class: 'topic-number'}, String(theme.id).padStart(2, '0')),
       node('div', {}, node('strong', {}, theme.title), node('span', {class: 'caption'}, theme.description)),
       node('span', {class: 'topic-progress'}, progress.completed ? `${progress.completed} из ${progress.total}`
@@ -2611,18 +2714,92 @@ function exerciseView(theme, index, side, signal) {
   return {content, activate: updateGate};
 }
 
+function materialView(theme, side, requestedIndex) {
+  const {sections, questions, source} = studyMaterials[theme.id];
+  const key = `${theme.id}/materials`;
+  const profile = state.profiles[state.journal] ??= {};
+  const data = profile[key] ??= {answers: questions.map(() => ''), passed: false};
+  const feedback = node('div', {class: 'study-feedback', role: 'status'});
+  const fieldset = node('div', {class: 'study-questions'});
+  const inputs = questions.map((question, index) => {
+    function saveAnswer(value) {
+      data.answers[index] = value;
+      input.removeAttribute('aria-invalid');
+      feedback.replaceChildren();
+      persist();
+    }
+    const input = question.options
+      ? selectBox([['', 'Выберите ответ'], ...question.options], data.answers[index], saveAnswer)
+      : node('input', {type: 'text', value: data.answers[index], inputMode: 'numeric', maxLength: 40,
+        oninput: event => saveAnswer(event.target.value)});
+    input.dataset.materialAnswer = String(index);
+    fieldset.append(fieldText(`${index + 1}. ${question.text}`, input));
+    return input;
+  });
+  const submit = node('button', {class: 'button primary', type: 'submit'}, 'Проверить ответы');
+  const proceed = node('a', {class: 'button primary', href: `#${theme.id}/${(requestedIndex ?? 0) + 1}`,
+    onclick: event => {
+      if (location.hash === proceed.hash) {
+        event.preventDefault();
+        showRoute();
+      }
+    }}, 'Перейти к заданиям');
+  function showPassed() {
+    inputs.forEach(input => { input.disabled = true; });
+    submit.hidden = true;
+    proceed.hidden = false;
+    feedback.replaceChildren(status('Оба ответа верны. Задания открыты.'));
+  }
+  const form = node('form', {class: 'study-form', onsubmit: event => {
+    event.preventDefault();
+    if (data.passed) return;
+    const incorrect = questions.flatMap((question, i) => {
+      const missing = !data.answers[i].trim();
+      if (!missing && materialAnswerMatches(question, data.answers[i])) {
+        inputs[i].removeAttribute('aria-invalid');
+        return [];
+      }
+      inputs[i].setAttribute('aria-invalid', 'true');
+      return [{i, tip: missing ? `Вопрос ${i + 1}. Введите или выберите ответ.`
+        : `Вопрос ${i + 1}. Перечитайте «${sections[question.section][0]}».`}];
+    });
+    if (incorrect.length) {
+      feedback.replaceChildren(node('div', {class: 'status error'}, incorrect.map(({tip}) => node('p', {}, tip))));
+      inputs[incorrect[0].i].focus();
+      return;
+    }
+    data.passed = true;
+    persist();
+    refreshSidebar(side, theme, null);
+    showPassed();
+    proceed.focus();
+  }}, fieldset, feedback, buttons(submit, proceed));
+  proceed.hidden = true;
+  if (data.passed) showPassed();
+  return node('article', {class: 'exercise study-panel'},
+    node('header', {}, node('h2', {}, 'Материалы к теме'),
+      node('p', {class: 'lead'}, 'Прочитайте главное и ответьте на два вопроса, чтобы открыть задания.')),
+    node('section', {class: 'study-reading', 'aria-label': 'Краткий материал'},
+      node('dl', {class: 'study-lines'}, sections.map(([title, copy]) =>
+        node('div', {}, node('dt', {}, title), node('dd', {}, copy)))), caption(source)),
+    node('section', {class: 'study-check'}, node('h3', {}, 'Проверка по материалу'), form));
+}
+
 function refreshSidebar(side, theme, activeIndex) {
-  const items = theme.tasks.flatMap((task, index) => {
+  const unlocked = getMaterial(theme)?.passed === true;
+  const material = node('a', {class: 'study-link', href: `#${theme.id}/materials`, 'aria-current': activeIndex === null ? 'step' : undefined},
+    'Материалы', unlocked ? node('span', {class: 'passed-mark', 'aria-label': 'Пройдено'}, '✓') : null);
+  const items = unlocked ? theme.tasks.flatMap((task, index) => {
     const key = `${theme.id}/${index + 1}`;
     const passed = state.profiles[state.journal]?.[key]?.check?.ok === true;
     const link = node('a', {href: `#${key}`, 'aria-current': index === activeIndex ? 'step' : undefined},
       node('span', {class: 'side-index'}, `${theme.id}.${index + 1}`), task.title,
       passed ? node('span', {class: 'passed-mark', 'aria-label': 'Пройдено'}, '✓') : null);
     return task.additional ? [node('p', {class: 'side-label'}, 'Дополнительно'), link] : [link];
-  });
+  }) : [];
   const actions = node('div', {class: 'side-actions'},
     button('Скачать отчёт', () => exportReport(theme)), button('К списку тем', () => { location.hash = ''; }, 'subtle'));
-  side.replaceChildren(...items, actions);
+  side.replaceChildren(material, ...items, actions);
 }
 function showRoute(focus = true) {
   activeScreen?.abort();
@@ -2636,14 +2813,15 @@ function showRoute(focus = true) {
     document.title = `${theme.title} · Параллельные вычисления`;
     const variant = variantsFor(state.journal);
     const v = theme.id === 4 ? variant.game : theme.id === 5 ? variant.render : variant.warmup;
-    const side = node('nav', {class: 'side', 'aria-label': 'Задания темы'});
-    refreshSidebar(side, theme, index);
-    const screen = exerciseView(theme, index, side, activeScreen.signal);
+    const side = node('nav', {class: 'side', 'aria-label': 'Материалы и задания темы'});
+    const reading = index === null || !getMaterial(theme)?.passed;
+    refreshSidebar(side, theme, reading ? null : index);
+    const screen = reading ? {content: materialView(theme, side, index)} : exerciseView(theme, index, side, activeScreen.signal);
     main.replaceChildren(node('nav', {class: 'crumb', 'aria-label': 'Путь к теме'},
       node('a', {href: '#'}, 'Все темы'), node('span', {'aria-hidden': 'true'}, '/'), node('span', {}, `Тема ${theme.id} · вариант ${v}`)),
     node('div', {class: 'theme-header'}, node('h1', {}, theme.title), node('p', {class: 'lead'}, theme.description)),
     node('div', {class: 'theme-body'}, side, screen.content));
-    screen.activate();
+    screen.activate?.();
   }
   if (focus) {
     window.scrollTo(0, 0);
@@ -2671,6 +2849,12 @@ function exportReport(theme) {
   const v = theme.id === 4 ? variant.game : theme.id === 5 ? variant.render : variant.warmup;
   const lines = [`# ${theme.title}`, '', `Номер в журнале · ${state.journal}`, '', `Вариант · ${v}`];
   if (state.name || state.group) lines.push('', [state.name, state.group].filter(Boolean).map(markdown).join(' · '));
+  const material = getMaterial(theme);
+  lines.push('', '## Материалы к теме', '', material?.passed ? 'Оба ответа верны.' : 'Проверка по материалу ещё не пройдена.');
+  if (material?.answers.some(Boolean)) {
+    lines.push('', ...reportTable(['Вопрос', 'Ответ'], studyMaterials[theme.id].questions.map((question, i) =>
+      [question.text, optionLabel(question.options, material.answers[i]) || '—'])));
+  }
   theme.tasks.forEach((task, i) => {
     const data = current[`${theme.id}/${i + 1}`] ?? blankTask();
     lines.push('', `## ${theme.id}.${i + 1} ${task.title}`, '', data.check.ok ? 'Проверка пройдена.'
