@@ -200,6 +200,36 @@ dialog::backdrop { background: #152c5080; }
 .side-label { margin: 7px 10px 0; color: var(--muted); font-size: .75rem; }
 .status ul { margin: 4px 0 0; padding-left: 1.25em; }
 [aria-invalid="true"] { border-color: var(--warn) !important; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.lab-nav { position: sticky; top: 16px; }
+.lab-nav .side { position: static; margin-top: 0; }
+.lab-nav > summary { padding: 9px 11px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface); font-weight: 650; }
+.lab-nav[open] > summary { display: none; }
+.lab-goal { margin-top: 9px; max-width: 70ch; font-size: 1rem; font-weight: 620; }
+.lab-theory { margin-top: 9px; }
+.lab-exercise header .task-context { margin-top: 5px; max-width: 76ch; color: var(--muted); font-size: .865rem; }
+.lab-theory li { color: var(--ink); }
+.lab-prediction { margin-top: 10px; padding: 8px; border-radius: 6px; }
+.lab-walkthrough { display: grid; gap: 7px; background: var(--subtle); }
+.lab-walk-heading, .lab-walk-footer { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 5px 12px; }
+.lab-walk-heading h3 { font-size: 1rem; }
+.lab-walk-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 3px; font-size: .865rem; }
+.lab-walk-list li { display: grid; grid-template-columns: 19px minmax(0, 1fr); align-items: baseline; gap: 7px; padding: 4px 7px; border-radius: 6px; }
+.lab-walk-list .step-current { background: var(--accent-light); font-weight: 650; }
+.lab-walk-list .step-done { color: var(--muted); }
+.step-number { color: var(--accent-strong); font-weight: 700; font-variant-numeric: tabular-nums; }
+.lab-walk-footer .button { margin-inline-start: auto; min-height: 31px; }
+.lab-results { min-width: 0; }
+.lab-exercise .result-only { grid-template-columns: minmax(0, 1fr); }
+.lab-exercise .button-row:empty, .lab-exercise .caption[role="status"]:empty { display: none; }
+.lab-results h3 + .caption { margin-top: 4px; }
+.lab-control-group { display: grid; gap: 8px; min-width: 0; padding-block-start: 8px; border-top: 1px solid var(--line); }
+.lab-control-group h4 { margin: 0; font-size: .87rem; line-height: 1.24; }
+.lab-control-group fieldset { margin: 0; padding: 2px 0 4px; border: 0; gap: 5px; }
+.lab-control-group legend { padding: 0; color: var(--muted); font-size: .82rem; }
+.lab-details { border: 1px solid var(--line); border-radius: 7px; padding: 7px 9px; }
+.lab-exercise button[data-cancel]:disabled { display: none; }
+.lab-exercise [data-action] { scroll-margin-block: 14px; }
 
 .prediction.is-recorded { padding-block: 9px; }
 .prediction.is-recorded details { width: 100%; }
@@ -218,6 +248,14 @@ dialog::backdrop { background: #152c5080; }
 }
 @media (max-width: 590px) {
   .task-brief { grid-template-columns: 1fr; }
+  .lab-exercise .experiment { grid-template-columns: 1fr; }
+  .lab-exercise .controls { grid-template-columns: 1fr; }
+  .lab-control-group { grid-column: 1 / -1; }
+}
+@media (max-width: 730px) {
+  .lab-nav { position: static; }
+  .lab-nav[open] > summary { display: list-item; }
+  .lab-nav .side { margin-top: 7px; }
 }
 </style>
 </head>
@@ -978,6 +1016,14 @@ function status(message, error = false) {
   return node('p', {class: `status${error ? ' error' : ''}`, role: 'status'}, message);
 }
 function caption(content) { return node('p', {class: 'caption'}, content); }
+function actionGroup(parent, id, label) {
+  const group = node('div', {class: 'lab-control-group', 'data-action': id}, node('h4', {}, label));
+  parent.append(group);
+  return group;
+}
+function labDetails(label, ...children) {
+  return node('details', {class: 'lab-details'}, node('summary', {}, label), node('div', {class: 'stack'}, children));
+}
 function fmt(value, digits = 2) {
   if (!Number.isFinite(value)) return '—';
   return new Intl.NumberFormat('ru-RU', {maximumFractionDigits: digits}).format(value);
@@ -1312,16 +1358,22 @@ const diagnosis = {
     ];
   },
   mount(ctx) {
-    const n = ctx.control('cores', 'Ядра для опыта', 4, {min: 2, max: 32, range: true});
+    const start = actionGroup(ctx.controls, 'baseline', 'Исходный профиль');
+    const trials = actionGroup(ctx.controls, 'trials', 'Опыт с числом ядер');
+    const change = actionGroup(ctx.controls, 'counter', 'Проверка узкого места');
+    const chart = node('div', {class: 'lab-control-group'});
+    const chartDetails = labDetails('Настройки графика', chart);
+    ctx.controls.append(chartDetails);
+    const n = ctx.control('cores', 'Ядра для опыта', 4, {min: 2, max: 32, range: true}, trials);
     const hypotheses = [['serial', 'Ограничивает последовательный этап'], ['cores', 'Не хватает ядер'], ['cost', 'Растут затраты на обмен']];
-    const hypothesis = ctx.control('hypothesis', 'Гипотеза', 'cores', hypotheses);
+    const hypothesis = ctx.control('hypothesis', 'Гипотеза', 'cores', hypotheses, trials);
     const directions = [['less', 'Сократится'], ['more', 'Вырастет'], ['same', 'Почти не изменится']];
-    const forecast = ctx.control('forecast', 'Время относительно прошлого профиля', 'less', directions);
+    const forecast = ctx.control('forecast', 'Время относительно прошлого профиля', 'less', directions, trials);
     const views = [['time', 'Время, мс'], ['fps', 'Частота, FPS'], ['speedup', 'Ускорение S'], ['efficiency', 'Эффективность E']];
-    const metric = ctx.control('metric', 'График', 'time', views);
-    const overlay = ctx.control('overlay', 'Наложить сохранённые профили', false, {check: true});
-    const segment = ctx.control('component', 'Проверяемая часть', 's', stagesOfFrame.map(([key, label]) => [key, label]));
-    const cut = ctx.control('cut', 'Уменьшить в тестовой копии', 50, [[25, 'На 25 %'], [50, 'На 50 %'], [75, 'На 75 %']]);
+    const metric = ctx.control('metric', 'График', 'time', views, chart);
+    const overlay = ctx.control('overlay', 'Наложить сохранённые профили', false, {check: true}, chart);
+    const segment = ctx.control('component', 'Проверяемая часть', 's', stagesOfFrame.map(([key, label]) => [key, label]), change);
+    const cut = ctx.control('cut', 'Уменьшить в тестовой копии', 50, [[25, 'На 25 %'], [50, 'На 50 %'], [75, 'На 75 %']], change);
     const baseline = button('Снять исходный профиль', () => {
       ctx.evidence('baseline', true);
       ctx.evidence('selected', {n: 1});
@@ -1358,19 +1410,25 @@ const diagnosis = {
         [[n(), stagesOfFrame[index][1], `${cut()} %`, fmt(base.time), fmt(alternative.time), fmt(gain)]]);
       draw();
     });
-    ctx.controls.append(baseline, trial, check);
+    const changeHint = caption('Выберите выше число ядер, для которого уже снят профиль.');
+    start.append(baseline);
+    trials.append(trial);
+    change.append(check, changeHint);
     function draw() {
       if (!ctx.ready()) return;
       const started = ctx.getEvidence('baseline');
       const tested = ctx.getEvidence('tested') ?? {};
+      trials.hidden = change.hidden = chartDetails.hidden = !started;
       trial.disabled = !started;
       check.disabled = !tested[n()];
+      changeHint.hidden = !check.disabled;
       if (!started) {
         fill(ctx.view, status('Начните с исходного профиля на одном ядре. Этапы идут последовательно. GPU в этой модели не ограничивает скорость.'));
         return;
       }
       const selected = ctx.getEvidence('selected') ?? {n: 1};
       const current = frame(selected.n, engineBase);
+      const alternative = selected.counter ? frame(current.n, selected.counter.changed) : null;
       const plotted = metric();
       const names = [1, ...Object.keys(tested).map(Number)];
       const line = pointLine('Модель', k => frame(k, engineBase)[plotted]);
@@ -1378,19 +1436,21 @@ const diagnosis = {
       const rule = plotted === 'time' ? {value: frameBudget, label: '60 FPS'} :
         plotted === 'fps' ? {value: 60, label: 'Цель'} : undefined;
       const comparison = selected.counter ? [[`${current.n} · исходная`, current],
-        [`${current.n} · тестовая`, frame(current.n, selected.counter.changed)]]
+        [`${current.n} · тестовая`, alternative]]
         : names.slice(-6).map(k => [`${k} ядер`, frame(k, engineBase)]);
       fill(ctx.view,
-        stats(['Профиль', `${current.n} ядер`], ['Время кадра', `${fmt(current.time)} мс`], ['Частота', `${fmt(current.fps)} FPS`]),
+        stats(['Последний опыт', current.n === 1 ? '1 ядро' : `Ядер: ${current.n}`],
+          ['Время кадра', `${fmt(current.time)}${alternative ? ` → ${fmt(alternative.time)}` : ''} мс`],
+          ['Частота', `${fmt((alternative ?? current).fps)} FPS`]),
         selected.entry ? status(`После ${selected.entry.previous} ядер: изменение ${fmt(selected.entry.delta)} мс. Прогноз ${selected.entry.direction === selected.entry.forecast ? 'совпал' : 'разошёлся с результатом'}.`) : null,
         selected.counter ? status(`Экономия ${fmt(selected.counter.gain)} мс. ${selected.counter.confirmed
           ? 'Это наибольшая экономия при таком же относительном уменьшении одной части.'
           : 'Сравните длительности частей на исходной диаграмме.'}`) : null,
-        frameTimeline(current, ctx.signal), distribution(current),
         overlay() ? overlaidFrames(comparison) : comparedFrames(comparison),
-        xyPlot({...gameAxes, series: [line, {...points, pointsOnly: true}], marker: current.n,
-          yTitle: views.find(([id]) => id === plotted)[1], rule}),
-        table(engineHeads, names.map(k => engineRow(frame(k, engineBase)))));
+        table(['Ядра', 'Мс', 'FPS'], names.map(k => engineRow(frame(k, engineBase)).slice(0, 3))),
+        labDetails('Этапы кадра и зависимость от числа ядер', frameTimeline(current, ctx.signal), distribution(current),
+          xyPlot({...gameAxes, series: [line, {...points, pointsOnly: true}], marker: current.n,
+            yTitle: views.find(([id]) => id === plotted)[1], rule})));
     }
     ctx.observe(draw);
   }
@@ -1418,17 +1478,22 @@ const optimization = {
   },
   mount(ctx) {
     const single = [[1, 'Последовательный этап'], [2, 'Расчёт объектов']];
-    const p2 = ctx.control('profile2', 'Компьютер с 2 ядрами', 1, single);
-    const p8 = ctx.control('profile8', 'Компьютер с 8 ядрами', 1, single);
+    const profiles = actionGroup(ctx.controls, 'profiles', 'Две оптимизации');
+    const assign = actionGroup(ctx.controls, 'assign', 'Оптимизация для каждого компьютера');
+    const build = actionGroup(ctx.controls, 'build', 'Пробная сборка');
+    const amdahlSetting = node('div', {class: 'lab-control-group'});
+    ctx.controls.append(labDetails('Настройка графика Амдала', amdahlSetting));
+    const p2 = ctx.control('profile2', 'Компьютер с 2 ядрами', 1, single, assign);
+    const p8 = ctx.control('profile8', 'Компьютер с 8 ядрами', 1, single, assign);
     for (const [mask, label] of single) {
-      ctx.controls.append(button(`Сохранить профиль: ${label.toLowerCase()}`, () => {
+      profiles.append(button(`Сохранить профиль: ${label.toLowerCase()}`, () => {
         const previous = ctx.getEvidence('profiles') ?? [];
         ctx.evidence('profiles', [...new Set([...previous, mask])]);
         ctx.log(`Профиль · ${label}`, engineHeads, [2, 8].map(n => engineRow(frame(n, partsAfter(engineBase, mask)))));
         draw();
       }));
     }
-    ctx.controls.append(button('Установить профили', () => {
+    assign.append(button('Установить профили', () => {
       ctx.evidence('installed', [p2(), p8()]);
       ctx.log('Профили компьютеров', ['Ядра', 'Оптимизация', 'Мс'], [2, 8].map((n, i) => {
         const mask = [p2(), p8()][i];
@@ -1436,11 +1501,10 @@ const optimization = {
       }));
       draw();
     }));
-    ctx.controls.append(node('h3', {}, 'Изменения сборки'));
-    const toggles = changes.map(step => ctx.control(`change-${step.bit}`, `${step.name} · ${step.cost}`, false, {check: true}));
+    const toggles = changes.map(step => ctx.control(`change-${step.bit}`, `${step.name} · ${step.cost}`, false, {check: true}, build));
     const mask = () => toggles.reduce((value, checked, i) => value + (checked() ? changes[i].bit : 0), 0);
-    const cores = ctx.control('trial-cores', 'Ядра пробной сборки', 8, configCounts);
-    const fraction = ctx.control('fraction', 'Доля f для графика Амдала, %', 16.6666667, {min: 0, max: 100});
+    const cores = ctx.control('trial-cores', 'Ядра пробной сборки', 8, configCounts, build);
+    const fraction = ctx.control('fraction', 'Доля f для графика Амдала, %', 16.6666667, {min: 0, max: 100}, amdahlSetting);
     const run = button('Испытать сборку', () => {
       if (!validBuild(mask())) return;
       const saved = ctx.getEvidence('builds') ?? [];
@@ -1450,7 +1514,7 @@ const optimization = {
         ...engineRow(frame(cores(), partsAfter(engineBase, mask()))), changeCost(mask())]]);
       draw();
     }, 'primary');
-    ctx.controls.append(run, caption('Сокращения: s на 5 мс, p и h вдвое. Изменения можно отменить.'));
+    build.append(run);
     function draw() {
       if (!ctx.ready()) return;
       changes.forEach((step, i) => {
@@ -1466,17 +1530,18 @@ const optimization = {
       }) : []);
       const installed = ctx.getEvidence('installed');
       const candidate = frame(cores(), partsAfter(engineBase, mask()));
-      fill(ctx.view, stats(['Инженерный бюджет', `${changeCost(mask())} / ${releaseBudget}`], ['Пробная сборка', `${fmt(candidate.time)} мс`]),
-        comparedFrames([['Исходная', frame(cores(), engineBase)], ['Текущая', candidate]]),
-        tables.length ? table(['Сохранённый профиль', 'Ядра', 'Мс', 'S от общего эталона', 'S своей сборки'], tables) : null,
-        installed ? comparedFrames([[ `2 · ${installed[0] === 1 ? 'этап' : 'объекты'}`, frame(2, partsAfter(engineBase, installed[0]))],
-          [`8 · ${installed[1] === 1 ? 'этап' : 'объекты'}`, frame(8, partsAfter(engineBase, installed[1]))]]) : null,
-        ctx.getEvidence('lastBuild') === mask() ? caption('Текущая сборка испытана и доступна для выпуска.') : null,
-        xyPlot({...gameAxes, yTitle: 'Ускорение при фиксированной работе', series: [
+      fill(ctx.view, tables.length ? table(['Сохранённый профиль', 'Ядра', 'Время кадра, мс', 'S от общего эталона', 'S своей сборки'], tables)
+        : status('Сохраните профили, чтобы увидеть время кадра для каждого компьютера.'),
+        installed ? caption(`Установлены профили. 2 ядра — ${buildName(installed[0]).toLowerCase()}, 8 ядер — ${buildName(installed[1]).toLowerCase()}.`) : null,
+        stats(['Использовано из бюджета', `${changeCost(mask())} / ${releaseBudget}`], ['Расчётное время пробной сборки', `${fmt(candidate.time)} мс`]),
+        ctx.getEvidence('lastBuild') === mask() ? caption('Этот набор изменений испытан и доступен для выпуска.') : null,
+        labDetails('Кадр по этапам и закон Амдала',
+          comparedFrames([['Исходная', frame(cores(), engineBase)], ['Пробная', candidate]]),
+          xyPlot({...gameAxes, yTitle: 'Ускорение при фиксированной работе', series: [
           pointLine('Амдал, без обмена', n => amdahl(n, f), tones.primary),
           pointLine('Та же работа с обменом', n => frame(n, [48 * f, 48 * (1 - f), .6]).speedup, tones.steel, '5 4')
         ]}), caption(f === 0 ? 'В идеальной модели при f = 0 ускорение растёт без предела.' :
-          `Идеальный предел 1/f = ${fmt(amdahlLimit(f), 4)}. У каждой сборки свои S и E относительно её T(1).`));
+          `Идеальный предел 1/f = ${fmt(amdahlLimit(f), 4)}. У каждой сборки свои S и E относительно её T(1).`)));
     }
     ctx.observe(draw);
   }
@@ -1504,8 +1569,10 @@ const release = {
       });
       return;
     }
-    const mask = ctx.control('release-build', 'Испытанная сборка', saved.at(-1), saved.map(value => [value, buildName(value)]));
-    const n = ctx.control('release-cores', 'Ядра для всех сцен', 8, configCounts);
+    const assembly = actionGroup(ctx.controls, 'assembly', 'Конфигурация выпуска');
+    const scenesGroup = actionGroup(ctx.controls, 'scenes', 'Тесты на трёх сценах');
+    const mask = ctx.control('release-build', 'Испытанная сборка', saved.at(-1), saved.map(value => [value, buildName(value)]), assembly);
+    const n = ctx.control('release-cores', 'Ядра для всех сцен', 8, configCounts, assembly);
     const key = () => `${mask()}-${n()}`;
     const tested = () => ctx.getEvidence('scenes') ?? {};
     const runs = () => tested()[key()] ?? [];
@@ -1522,13 +1589,14 @@ const release = {
       }
       draw();
     }, index ? 'secondary' : 'primary'));
-    ctx.controls.append(...tests, engineeringLink('4/2', 'Испытать другую сборку'));
-    let resultMessage;
+    scenesGroup.append(...tests);
+    assembly.append(labDetails('Другие сборки', engineeringLink('4/2', 'Испытать другую сборку')));
+    let failedKey;
     ctx.verifyRelease = () => {
       if (runs().length !== releaseScenes.length) return [{ok: false, tip: 'Запустите все три сцены с одной конфигурацией.'}];
       const result = releaseTrial(mask(), n());
       if (!result.meets) {
-        resultMessage = status('Сборка не прошла выпуск. Сравните результаты испытанных конфигураций.', true);
+        failedKey = key();
         draw();
         return result.scenes.filter(scene => scene.after.time > frameBudget + modelEpsilon)
           .map(scene => ({ok: false, tip: `${scene.name}: ${fmt(scene.after.time)} мс при бюджете ${fmt(frameBudget)} мс.`}));
@@ -1536,7 +1604,7 @@ const release = {
       ctx.evidence('released', {mask: mask(), cores: n()});
       ctx.log('Принятая конфигурация', ['Изменения', 'Ядра', 'Бюджет', 'Наихудшая стоимость'],
         [[buildName(mask()), n(), result.budget, fmt(result.cost)]]);
-      resultMessage = undefined;
+      failedKey = undefined;
       draw();
       return [{ok: true}];
     };
@@ -1553,12 +1621,13 @@ const release = {
       const accepted = ctx.getEvidence('released');
       const reference = accepted ? releaseChoices().find(item => item.meets) : null;
       const acceptedRun = accepted ? releaseTrial(accepted.mask, accepted.cores) : null;
-      fill(ctx.view, stats(['Бюджет изменений', `${result.budget} / 6`], ['Бюджет кадра', `${fmt(frameBudget)} мс`],
-        ['Cmax, ядро·мс', done.length === 3 ? fmt(result.cost) : '—']),
-      table(['Сцена', 'Мс', 'FPS', 'Решение'], scenes), resultMessage,
-      seen.length ? xyPlot({xTitle: 'Наихудшая стоимость, ядро·мс', yTitle: 'Худшее время, мс', scatter: true,
+      fill(ctx.view, stats(['Проверено сцен', `${done.length} из 3`], ['Предел для каждого кадра', `${fmt(frameBudget)} мс`],
+        ['Стоимость худшего кадра', done.length === 3 ? `${fmt(result.cost)} ядро·мс` : '—']),
+      table(['Сцена', 'Время кадра, мс', 'FPS', 'Итог'], scenes),
+      failedKey === key() ? status('Сборка не прошла выпуск. Сравните результаты испытанных конфигураций.', true) : null,
+      seen.length ? labDetails('Сравнить испытанные конфигурации', xyPlot({xTitle: 'Наихудшая стоимость, ядро·мс', yTitle: 'Худшее время, мс', scatter: true,
         marker: done.length === 3 ? result.cost : undefined, rule: {value: frameBudget, label: 'Бюджет 60 FPS'},
-        series: [{name: 'Испытанные сборки', data: seen.map(run => ({x: run.cost, y: run.time, label: String(run.cores)}))}]}) : null,
+        series: [{name: 'Испытанные сборки', data: seen.map(run => ({x: run.cost, y: run.time, label: String(run.cores)}))}]})) : null,
       reference && acceptedRun ? status(releaseRank(acceptedRun, reference) === 0
         ? `Выпуск принят. Минимальная стоимость среди допустимых сборок: ${fmt(reference.cost)} ядро·мс.`
         : `Выпуск принят. Ориентир полного перебора: ${buildName(reference.mask)}, ${reference.cores} ядер, ${fmt(reference.cost)} ядро·мс. Стоимость принятой сборки: ${fmt(acceptedRun.cost)}.`) : null);
@@ -1590,15 +1659,19 @@ const scaling = {
   },
   mount(ctx) {
     const free = ctx.mode === 'free';
-    const cores = ctx.control('world-cores', 'Ядра', 8, {min: 1, max: 32, range: true});
-    const order = ctx.control('order-fps', free ? 'Цель, FPS' : 'Заказ, FPS', 60, [60, 120]);
+    const controls = actionGroup(ctx.controls, 'world', 'Условия испытания');
+    const gustafsonSettings = node('div', {class: 'lab-control-group'});
+    const order = ctx.control('order-fps', free ? 'Цель, FPS' : 'Заказ, FPS', 60, [60, 120], controls);
+    const cores = ctx.control('world-cores', 'Ядра', 8, {min: 1, max: 32, range: true}, controls);
     const q = free ? ctx.control('objects-cost', 'q, ядро·мс на объект', .025, {min: .001, max: .1}) : () => .025;
     const h = free ? ctx.control('world-overhead', 'h, мс', .4, {min: 0, max: 2}) : () => .4;
     const objects = free ? ctx.control('world-objects', 'Количество объектов', 2000, {min: 0, max: 9000, integer: true}) : () => 2000;
-    const a = ctx.control('gustafson-a', 'Доля a в масштабированной задаче, %', 18, {min: 0, max: 100});
-    let message;
+    const a = ctx.control('gustafson-a', 'Доля a в масштабированной задаче, %', 18, {min: 0, max: 100}, gustafsonSettings);
+    let message, messageKey;
+    const worldKey = () => `${order()}/${cores()}/${q()}/${h()}/${objects()}`;
     const action = button('Испытать мир', () => {
       const fps = order();
+      messageKey = worldKey();
       if (!free && fps === 120 && !ctx.getEvidence('accepted60')) {
         message = status('Сначала подтвердите первый заказ на 60 FPS.', true);
         draw();
@@ -1619,6 +1692,7 @@ const scaling = {
     }, 'primary');
     const scan = button('Проверить весь диапазон', () => {
       if (!free && (order() !== 120 || !ctx.getEvidence('accepted60'))) return;
+      messageKey = worldKey();
       const result = worldScan(order(), objects(), {q: q(), h: h()});
       ctx.log(`Полный диапазон · ${order()} FPS`, ['Максимум объектов', 'Ядра', 'Цель достижима'],
         [[result.peak.capacity, result.peak.n, Boolean(result.first)]]);
@@ -1627,8 +1701,8 @@ const scaling = {
         : `Даже максимум на всём диапазоне составляет ${result.peak.capacity} объектов. Требование ${objects()} недостижимо.`);
       draw();
     });
-    ctx.controls.append(action, scan, caption(free ? 'Свободный опыт. Испытания заказа проводятся с фиксированными q и h.'
-      : 'Заказ использует 2000 объектов, q = 0,025 и h = 0,4.'));
+    controls.append(action, scan);
+    ctx.controls.append(labDetails('Настройка графика Густавсона–Барсиса', gustafsonSettings));
     function draw() {
       if (!ctx.ready()) return;
       if (!free && order() === 120 && !ctx.getEvidence('accepted60')) {
@@ -1655,16 +1729,16 @@ const scaling = {
       const serial = scaled.map(job => job.id === 'p' ? {...job, end: seq + parallel * cores()} : job);
       fill(ctx.view, stats(['Вместимость', fmt(sample.capacity, 0)], ['Кадр', `${fmt(sample.time)} мс`],
         ['В бюджете', `${fmt(displayed, 0)} / ${fmt(objects(), 0)}`]), dots, caption('Одна ячейка обозначает до 100 объектов.'),
-      !sample.baselineFits ? status('Даже пустая сцена превышает бюджет кадра.', true) : null, message,
+      !sample.baselineFits ? status('Даже пустая сцена превышает бюджет кадра.', true) : null, messageKey === worldKey() ? message : null,
       xyPlot({...gameAxes, series: [pointLine('Вместимость', n => world(n, order(), 0, {q: q(), h: h()}).capacity)],
         yTitle: 'Максимум объектов', marker: cores(), rule: {value: objects(), label: 'Размер мира'}}),
-      node('h3', {}, 'Фиксированное время и растущий объём'),
+      labDetails('Густавсон–Барсис: фиксированное время и растущий объём',
       caption(`В бюджете ${fmt(fixedTime)} мс объём параллельной работы соответствует ${fmt(parallel * cores())} ядро·мс. Доля a считается на параллельной системе. Sɢ = ${fmt(gustafson(cores(), share))}.`),
       timelineView([scaled, serial], Math.max(...serial.map(job => job.end)), {labels: ['На n ядрах', 'На одном'], axis: 'Мс без обмена', signal: ctx.signal}),
       xyPlot({...gameAxes, yTitle: 'Идеальное ускорение', marker: cores(), series: [
         pointLine('Густавсон–Барсис, растущий объём', n => gustafson(n, share)),
         pointLine('Амдал, фиксированный объём при том же численном f', n => amdahl(n, share), tones.steel, '5 4')
-      ]}));
+      ]})));
     }
     ctx.observe(draw);
   }
@@ -1893,22 +1967,23 @@ function png(canvas, name, onComplete, onError) {
     onComplete();
   }, 'image/png');
 }
-function renderSettings(ctx, defaults, {showGrid = false, dimensions = true, appearance = true, workers = true} = {}) {
-  const width = dimensions ? ctx.control('width', 'Ширина, пикс.', defaults.width, {min: 80, max: 1200, integer: true}) : () => defaults.width;
-  const height = dimensions ? ctx.control('height', 'Высота, пикс.', defaults.height, {min: 80, max: 1000, integer: true}) : () => defaults.height;
-  const limit = dimensions ? ctx.control('limit', 'Итерации', defaults.limit, {min: 10, max: 220, integer: true}) : () => defaults.limit;
-  const tile = ctx.control('tile', 'Сторона тайла, пикс.', defaults.tile, tileOptions);
-  const count = workers ? ctx.control('workers', 'Способ вычисления', defaults.workers, workerOptions) : () => 0;
-  const palette = appearance ? ctx.control('palette', 'Палитра', defaults.palette, paletteOptions) : () => 'magma';
-  const grid = showGrid ? ctx.control('grid', 'Показать сетку тайлов', defaults.grid, {check: true}) : () => false;
+function renderSettings(ctx, defaults, main, advanced) {
+  const width = ctx.control('width', 'Ширина, пикс.', defaults.width, {min: 80, max: 1200, integer: true}, advanced);
+  const height = ctx.control('height', 'Высота, пикс.', defaults.height, {min: 80, max: 1000, integer: true}, advanced);
+  const limit = ctx.control('limit', 'Итерации', defaults.limit, {min: 10, max: 220, integer: true}, advanced);
+  const tile = ctx.control('tile', 'Сторона тайла, пикс.', defaults.tile, tileOptions, main);
+  const count = ctx.control('workers', 'Способ вычисления', defaults.workers, workerOptions, advanced);
+  const palette = ctx.control('palette', 'Палитра', defaults.palette, paletteOptions, advanced);
+  const grid = ctx.control('grid', 'Показать сетку тайлов', defaults.grid, {check: true}, advanced);
   return () => ({width: width(), height: height(), limit: limit(), tile: tile(), workers: count(), palette: palette(), grid: grid()});
 }
 function imageKey(settings) { return `${settings.width}×${settings.height}/${settings.limit}`; }
 
-function jobControl(ctx, label, work, except = []) {
+function jobControl(ctx, label, work, parent, except = []) {
   const progress = node('progress', {max: 1, value: 0, 'aria-label': 'Ход вычисления'});
   const feedback = node('p', {class: 'caption', role: 'status'});
   const stop = button('Отменить', () => controller?.abort());
+  stop.dataset.cancel = '';
   let controller;
   let progressFrame = 0;
   let pendingText;
@@ -1947,7 +2022,7 @@ function jobControl(ctx, label, work, except = []) {
     }
   }
   stop.disabled = true;
-  ctx.controls.append(start, stop);
+  parent.append(start, stop);
   return {progress, feedback, update};
 }
 
@@ -1968,7 +2043,7 @@ function previewArea(zoom, x, y) {
   const w = 3.2 / zoom, h = 2.4 / zoom;
   return [x - w / 2, y - h / 2, w, h];
 }
-function inspectTiles(viewer) {
+function inspectTiles(viewer, markControls) {
   const output = node('div', {class: 'stack'});
   const info = node('div', {class: 'stack'});
   let tiles = [], phases = [], selected = 0, layout, layerShown = true;
@@ -1985,7 +2060,9 @@ function inspectTiles(viewer) {
   });
   const marked = new Set();
   map.hidden = true;
-  output.append(photo, map, node('div', {class: 'inline-fields'}, fieldText('Вид', mode), fieldText('Тайл', selector)), summary, info);
+  const tileField = fieldText('Тайл', selector);
+  if (markControls) markControls.append(tileField);
+  output.append(node('div', {class: 'inline-fields'}, fieldText('Вид', mode), markControls ? null : tileField), photo, map, summary, info);
   function show() {
     refreshJob = 0;
     const queued = phases.filter(item => item.phase === 'pending').length;
@@ -2143,14 +2220,19 @@ const reconnaissance = {
     ];
   },
   mount(ctx) {
-    const controls = renderSettings(ctx, imageBase, {showGrid: true});
-    const zoom = ctx.control('zoom', 'Масштаб области', 1, [1, 2, 4, 8]);
-    const cx = ctx.control('region-x', 'Центр по x', -.6, {min: -2.2, max: 1});
-    const cy = ctx.control('region-y', 'Центр по y', 0, {min: -1.2, max: 1.2});
+    const markControls = actionGroup(ctx.controls, 'mark', 'Предположение о тяжёлом участке');
+    const renderControls = actionGroup(ctx.controls, 'map-run', 'Проверка двух размеров');
+    const advanced = node('div', {class: 'lab-control-group'});
+    ctx.controls.append(labDetails('Другие настройки изображения', advanced));
+    const controls = renderSettings(ctx, {...imageBase, tile: 40}, renderControls, advanced);
+    const zoom = ctx.control('zoom', 'Масштаб области', 1, [1, 2, 4, 8], advanced);
+    const cx = ctx.control('region-x', 'Центр по x', -.6, {min: -2.2, max: 1}, advanced);
+    const cy = ctx.control('region-y', 'Центр по y', 0, {min: -1.2, max: 1.2}, advanced);
     const working = () => ({...controls(), area: previewArea(zoom(), cx(), cy())});
     const viewer = makeViewport();
-    const tiles = inspectTiles(viewer);
+    const tiles = inspectTiles(viewer, markControls);
     const resultView = node('div', {class: 'stack'});
+    const compared = node('div', {class: 'stack'});
     const forecast = node('p', {class: 'caption', role: 'status'});
     let layout;
     let reference;
@@ -2161,7 +2243,13 @@ const reconnaissance = {
       showMarks();
     });
     function showMarks() {
+      ctx.updateLive('marked', tiles.marked.size);
       forecast.textContent = tiles.marked.size ? `Отмечены тайлы: ${[...tiles.marked].join(', ')}.` : 'Выберите тайл на изображении или в списке.';
+    }
+    function showComparison() {
+      const seen = ctx.getEvidence('fullMaps') ?? {};
+      fill(compared, table(['Сторона тайла', 'Совпадение с эталоном'], [40, 160].map(size =>
+        [`${size} пикс.`, !seen[size] ? 'Ожидает расчёта' : seen[size].same ? 'Совпало' : 'Различается'])));
     }
     function fullJob(preview) {
       return jobControl(ctx, preview ? 'Быстрый просмотр' : 'Построить и сверить', async (signal, progress) => {
@@ -2188,6 +2276,7 @@ const reconnaissance = {
           same = equalPixels(result.image, reference);
           const seen = ctx.getEvidence('fullMaps') ?? {};
           ctx.evidence('fullMaps', {...seen, [options.tile]: {same, predicted: Math.max(marks.length, seen[options.tile]?.predicted ?? 0)}});
+          showComparison();
         }
         const heads = ['Изображение', 'Тайл', 'Режим', 'Тайлов', 'Отмечено', 'Не ниже медианы', 'Совпадение'];
         ctx.log('Полная разведка', heads, [[imageKey(options), options.tile, workerLabel(result.workers), result.tiles.length,
@@ -2196,14 +2285,14 @@ const reconnaissance = {
           ['Сверка с эталоном', same === undefined ? '—' : same ? 'Совпали' : 'Различаются']),
         marks.length ? caption(`Отмечено ${marks.length}. Из них не ниже медианы: ${aboveMedian}. Снимите отметки или уточните прогноз для нового опыта.`) : null);
         progress(result.unavailable ? 'Workers недоступны. Карту вычислил последовательный алгоритм.' : 'Полная карта рассчитана.', 1);
-      });
+      }, preview ? advanced : renderControls);
     }
-    ctx.controls.append(mark);
+    markControls.append(mark, forecast);
     const preview = fullJob(true);
     const full = fullJob(false);
-    ctx.controls.append(button('Вернуть параметры разведки', () => ctx.resetControls({width: 640, height: 480,
+    advanced.append(button('Вернуть параметры разведки', () => ctx.resetControls({width: 640, height: 480,
       limit: 80, zoom: 1, 'region-x': -.6, 'region-y': 0})));
-    const jobStats = node('div', {class: 'stack'}, preview.progress, preview.feedback, full.progress, full.feedback);
+    advanced.append(preview.progress, preview.feedback);
     ctx.observe(() => {
       if (!ctx.ready()) return;
       const options = working();
@@ -2216,7 +2305,10 @@ const reconnaissance = {
         fill(resultView);
       }
       tiles.setGrid(options.grid);
-      if (!tiles.output.isConnected) fill(ctx.view, tiles.output, forecast, jobStats, resultView);
+      if (!tiles.output.isConnected) {
+        showComparison();
+        fill(ctx.view, compared, full.feedback, full.progress, resultView, tiles.output);
+      }
     });
   }
 };
@@ -2252,25 +2344,34 @@ const performanceLab = {
   },
   mount(ctx) {
     const input = fixedImage(ctx);
-    const tileChecks = tileOptions.map(value => ctx.control(`bench-tile-${value}`, `Тайл ${value} пикс.`, value !== 40, {check: true}));
+    const benchmark = actionGroup(ctx.controls, 'benchmark', 'План замеров');
+    const size = node('fieldset', {class: 'lab-control-group'}, node('legend', {}, 'Размеры тайла'));
+    const pools = node('fieldset', {class: 'lab-control-group'}, node('legend', {}, 'Размеры пула'));
+    const demo = node('div', {class: 'lab-control-group'});
+    benchmark.append(size, pools);
+    ctx.controls.append(labDetails('Отдельный просмотр очереди', demo));
+    const tileChecks = tileOptions.map(value => ctx.control(`bench-tile-${value}`, `Тайл ${value} пикс.`, value !== 40, {check: true}, size));
     const counts = [1, 2, 4, 8];
-    const poolChecks = counts.map(value => ctx.control(`bench-pool-${value}`, `Пул × ${value}`, value <= 2, {check: true}));
-    const demoTile = ctx.control('demo-tile', 'Тайл для просмотра очереди', 80, tileOptions);
-    const demoPool = ctx.control('demo-pool', 'Работники для просмотра', 4, workerOptions);
+    const poolChecks = counts.map(value => ctx.control(`bench-pool-${value}`, `Пул × ${value}`, value <= 2, {check: true}, pools));
+    const demoTile = ctx.control('demo-tile', 'Тайл для просмотра очереди', 80, tileOptions, demo);
+    const demoPool = ctx.control('demo-pool', 'Работники для просмотра', 4, workerOptions, demo);
     const viewer = makeViewport();
     const inspect = inspectTiles(viewer);
+    const demoResult = labDetails('Изображение и очередь вне замеров', inspect.output);
+    demoResult.hidden = true;
     const demoJob = jobControl(ctx, 'Показать настоящую очередь', async (signal, progress) => {
       const options = {...input, tile: demoTile()};
       inspect.init(options);
-      inspect.output.hidden = false;
+      demoResult.hidden = false;
+      demoResult.open = true;
       const result = await pixelsWithFallback(options, demoPool(), signal, event => {
         inspect.update(event);
         progress(`Тайлы ${event.complete} из ${event.total}`, event.complete / event.total);
       }, () => inspect.init(options));
       inspect.complete(result, options);
       progress(result.unavailable ? 'Последовательный просмотр. Workers недоступны.' : 'Просмотр завершён вне замеров.', 1);
-    });
-    const output = node('div', {class: 'stack'});
+    }, demo);
+    const output = node('div', {class: 'stack benchmark-results'});
     const measuredJob = jobControl(ctx, 'Выполнить план замеров', async (signal, progress) => {
       const tiles = tileOptions.filter((_, i) => tileChecks[i]());
       if (tiles.length < 2 || poolChecks.filter(check => check()).length < 2) {
@@ -2278,6 +2379,7 @@ const performanceLab = {
         return;
       }
       const modes = [0, ...counts.filter((_, i) => poolChecks[i]())];
+      demoResult.open = false;
       const rows = [];
       const reference = await renderPixels({...input, tile: 80}, 0, signal);
       let unavailable = false;
@@ -2296,8 +2398,9 @@ const performanceLab = {
       showMeasurements(series);
       progress(unavailable ? 'Workers недоступны. Сохранены только завершённые реальные измерения.'
         : 'Серии завершены. Проверьте столбец различий.', 1);
-    });
-    ctx.controls.append(caption(`Заказ ${imageKey(input)}. Каждую комбинацию запускаем трижды, начиная с последовательной базы. Раскраска вынесена в просмотр.`));
+    }, benchmark);
+    demo.append(demoJob.progress, demoJob.feedback);
+    benchmark.prepend(caption(`Изображение ${input.width}×${input.height} пикс. Для каждого режима будет три запуска.`));
     function showMeasurements(series) {
       const rows = series?.rows ?? [];
       if (!rows.length) {
@@ -2308,30 +2411,30 @@ const performanceLab = {
       const selection = ctx.getEvidence('pcChoice');
       const started = Boolean(ctx.getEvidence('series'));
       const id = row => `${row.tile}/${row.count}`;
-      const pick = selectBox(acceptable.map(row => [id(row), `Тайл ${row.tile} · ${workerLabel(row.count)}`]),
-        selection ? id(selection) : acceptable[0] && id(acceptable[0]), () => {});
       const best = [...acceptable].sort((a, b) => a.time - b.time)[0];
-      const selectionPanel = acceptable.length && started ? node('div', {class: 'stack'}, fieldText('Выбор для этого компьютера', pick),
+      const pick = selectBox(acceptable.map(row => [id(row), `Тайл ${row.tile} · ${workerLabel(row.count)}`]),
+        selection ? id(selection) : best && id(best), () => {});
+      const selectionPanel = acceptable.length && started ? node('div', {class: 'stack', 'data-action': 'pc-pick'}, fieldText('Выбор для этого компьютера', pick),
         button('Сохранить выбор для ПК', () => {
           const chosen = acceptable.find(row => id(row) === pick.value);
           ctx.evidence('pcChoice', chosen);
           ctx.log('Конфигурация для ПК', benchmarkHeads, [measurementRow(chosen)]);
           showMeasurements(series);
         }), selection ? status(`Сохранено: тайл ${selection.tile}, ${workerLabel(selection.count).toLowerCase()}.`) : null) : null;
-      fill(output, table(benchmarkHeads, rows.map(measurementRow)), xyPlot({xTitle: 'Число Workers · 0 = последовательно',
+      fill(output, best ? caption(`Лучшая проверенная медиана: ${fmt(best.time, 5)} с, тайл ${best.tile}, ${workerLabel(best.count).toLowerCase()}.`) : null,
+        table(benchmarkHeads, rows.map(measurementRow)), selectionPanel,
+        labDetails('График времени по числу работников', xyPlot({xTitle: 'Число Workers · 0 = последовательно',
         yTitle: 'Реальная медиана, с', scatter: true, xMin: 0, xTicks: [0, 1, 2, 4, 8],
         series: tileOptions.flatMap((tile, i) => {
           const entries = rows.filter(row => row.tile === tile);
           return entries.length ? [{name: `Тайл ${tile}`, color: seriesColors[i],
             data: entries.map(row => ({x: row.count, y: row.time, label: `${tile}`}))}] : [];
-        })}), best ? caption(`Лучшая проверенная медиана: ${fmt(best.time, 5)} с, тайл ${best.tile}, ${workerLabel(best.count).toLowerCase()}.`) : null,
-      selectionPanel);
+        })})));
     }
-    inspect.output.hidden = true;
     ctx.observe(() => {
       if (!ctx.ready()) return;
       if (!output.isConnected) {
-        fill(ctx.view, demoJob.progress, demoJob.feedback, inspect.output, measuredJob.progress, measuredJob.feedback, output);
+        fill(ctx.view, measuredJob.feedback, measuredJob.progress, output, demoResult);
         showMeasurements(ctx.getEvidence('series'));
       }
     });
@@ -2410,12 +2513,17 @@ const dispatcher = {
     ];
   },
   mount(ctx) {
-    const tile = ctx.control('dispatch-tile', 'Тайл для сравнения', 40, [40, 160]);
-    const n = ctx.control('dispatch-nodes', 'Одинаковые узлы', 4, [4, 8]);
-    const fee = ctx.control('dispatch-fee', 'Цена выдачи', .03, [[.03, '0,03'], [.3, '0,3']]);
-    const strategy = ctx.control('dispatch-strategy', 'Показать расписание', 'dynamic', farmStrategies);
-    const format = ctx.control('dispatch-view', 'Рабочая область', 'manual', [['manual', 'Ручное распределение'], ['auto', 'Автоматические стратегии']]);
-    const manual = node('div', {class: 'stack'});
+    const experiment = actionGroup(ctx.controls, 'dispatch', 'Режим распределения');
+    const format = ctx.control('dispatch-view', 'Рабочая область', 'manual', [['manual', 'Ручное распределение'], ['auto', 'Автоматические стратегии']], experiment);
+    const autoSettings = node('div', {class: 'lab-control-group'});
+    experiment.append(autoSettings);
+    const tile = ctx.control('dispatch-tile', 'Тайл для сравнения', 40, [40, 160], autoSettings);
+    const n = ctx.control('dispatch-nodes', 'Одинаковые узлы', 4, [4, 8], autoSettings);
+    const fee = ctx.control('dispatch-fee', 'Цена выдачи', .03, [[.03, '0,03'], [.3, '0,3']], autoSettings);
+    const strategy = ctx.control('dispatch-strategy', 'Показать расписание', 'dynamic', farmStrategies, autoSettings);
+    const queue = node('div', {class: 'lab-control-group', 'data-action': 'queue'});
+    experiment.append(queue);
+    const manual = node('div', {class: 'stack', 'data-action': 'manual'});
     const auto = node('div', {class: 'stack'});
     const nodes = rentalNodes(4, 1);
     let sample, groups, orders, plan, lastAuto, clock = 0, moved = ctx.setting('groups-moved', false);
@@ -2434,6 +2542,7 @@ const dispatcher = {
         plan = farmPlan(groups, nodes, 'manual', .03, {manual: orders});
         if (!plan) { orders = farmOrders(source); plan = source; }
         clock = 0;
+        ctx.updateLive('queue', true);
       } else {
         const jobs = jobsFromRender(result);
         lastAuto = {result, n: n(), tile: tile(), fee: fee(), plans: farmStrategies.map(([key, label]) =>
@@ -2447,7 +2556,7 @@ const dispatcher = {
       }
       progress('Очередь готова.', 1);
       draw();
-    });
+    }, queue);
     function move(id, lane, desired) {
       const started = clock > 0 && plan.lanes.some(queue => queue.some(job => job.id === id && job.start <= clock + modelEpsilon));
       if (started) {
@@ -2494,17 +2603,19 @@ const dispatcher = {
             }
           }
         }});
-      fill(manual, manualBoard(orders, nodes, move, locked), assignmentInputs(orders, nodes, move, 'Группа', 1),
-        table(['Группа на карточке', 'Тайлы', 'Обновления z'], groups.map(group =>
-          [group.id + 1, group.tiles.join(', '), fmt(group.work, 0)])),
-        schedule, activity, labels, farmStats(plan), node('details', {}, node('summary', {}, 'Карта тайлов групп'),
-          heatMap(sample, imageBase.width, imageBase.height)), feedback);
+      fill(manual, caption('Перетащите карточку на другой узел или выберите перенос в списке. Затем нажмите «Старт» под расписанием.'),
+        manualBoard(orders, nodes, move, locked), assignmentInputs(orders, nodes, move, 'Группа', 1), feedback,
+        schedule, activity, farmStats(plan), labDetails('Занятость узлов и состав групп', labels,
+          table(['Группа на карточке', 'Тайлы', 'Обновления z'], groups.map(group =>
+            [group.id + 1, group.tiles.join(', '), fmt(group.work, 0)])),
+          heatMap(sample, imageBase.width, imageBase.height)));
     }
     function draw() {
       if (!ctx.ready()) return;
       if (!manual.isConnected) fill(ctx.view, solve.progress, solve.feedback, manual, auto);
       manual.hidden = format() !== 'manual';
       auto.hidden = !manual.hidden;
+      autoSettings.hidden = auto.hidden;
       if (format() === 'manual') {
         showManual();
         return;
@@ -2515,11 +2626,12 @@ const dispatcher = {
       }
       const plan = lastAuto.plans.find(([key]) => key === strategy())[2];
       fill(auto, table(['Стратегия', 'Усл. время', 'Усл. стоимость'], lastAuto.plans.map(([, label, trial]) =>
-        [label, fmt(trial.time, 3), fmt(trial.cost, 3)])), farmStats(plan), workerTable(plan),
-        timelineView(plan.lanes, plan.time, {job: 'Тайл', signal: ctx.signal}), heatMap(lastAuto.result, imageBase.width, imageBase.height),
-        caption('«Тяжёлые сначала» использует полную карту как идеальную оценку. Цена выдачи входит в занятость узла.'));
+        [label, fmt(trial.time, 3), fmt(trial.cost, 3)])),
+        timelineView(plan.lanes, plan.time, {job: 'Тайл', signal: ctx.signal}),
+        labDetails('Занятость узлов и карта трудоёмкости', farmStats(plan), workerTable(plan),
+          heatMap(lastAuto.result, imageBase.width, imageBase.height),
+          caption('«Тяжёлые сначала» использует полную карту как идеальную оценку. Цена выдачи входит в занятость узла.')));
     }
-    ctx.controls.append(caption('Ручной опыт: один ускоренный и три обычных узла. Менять можно только ожидающие группы.'));
     ctx.observe(draw);
   }
 };
@@ -2539,12 +2651,14 @@ const mainOrder = {
   mount(ctx) {
     const input = fixedImage(ctx);
     const free = ctx.mode === 'free';
-    const tile = ctx.control('order-tile', 'Тайл, пикс.', 80, tileOptions);
-    const count = ctx.control('order-nodes', 'Узлы', 4, [2, 3, 4, 5, 6, 7, 8]);
-    const fast = ctx.control('order-fast', 'Из них ускоренных', 0, [0, 1, 2]);
-    const scheme = ctx.control('order-strategy', 'Диспетчер', 'dynamic', [...farmStrategies, ['manual', 'Ручная']]);
-    const fee = free ? ctx.control('order-fee', 'Выдача в свободном опыте', .3, {min: .01, max: 3}) : () => orderFee;
-    const maxNodes = free ? ctx.control('order-limit', 'Ограничение на узлы', 8, [2, 4, 6, 8]) : () => 8;
+    const setupControls = actionGroup(ctx.controls, 'order-start', 'Условия заказа');
+    const trialControls = actionGroup(ctx.controls, 'order-trial', 'Состав и работа фермы');
+    const tile = ctx.control('order-tile', 'Тайл, пикс.', 80, tileOptions, trialControls);
+    const count = ctx.control('order-nodes', 'Узлы', 4, [2, 3, 4, 5, 6, 7, 8], trialControls);
+    const fast = ctx.control('order-fast', 'Из них ускоренных', 0, [0, 1, 2], trialControls);
+    const scheme = ctx.control('order-strategy', 'Диспетчер', 'dynamic', [...farmStrategies, ['manual', 'Ручная']], trialControls);
+    const fee = free ? ctx.control('order-fee', 'Выдача в свободном опыте', .3, {min: .01, max: 3}, trialControls) : () => orderFee;
+    const maxNodes = free ? ctx.control('order-limit', 'Ограничение на узлы', 8, [2, 4, 6, 8], trialControls) : () => 8;
     const header = node('div', {class: 'stack'});
     const editor = node('div', {class: 'stack'});
     const output = node('div', {class: 'stack'});
@@ -2558,7 +2672,7 @@ const mainOrder = {
       ctx.evidence('orderLimits', prepared.limits);
       progress('Условия заказа зафиксированы.', 1);
       draw();
-    });
+    }, setupControls);
     function history() { return free ? liveHistory : ctx.getEvidence('orderTrials') ?? []; }
     const test = button('Испытать ферму', () => {
       if (!ctx.validateControls()) return;
@@ -2595,7 +2709,7 @@ const mainOrder = {
         [[...orderRow(trial), fmt(fee()), trial.complete]]);
       draw();
     }, 'primary');
-    ctx.controls.append(test, caption('Обычный узел ×1 · тариф 1. Ускоренный ×2 · тариф 3. Оплачивается и время простоя.'));
+    trialControls.append(test, caption('Тариф обычного узла — 1, ускоренного — 3. Оплачивается и время простоя.'));
     ctx.verifyOrder = () => {
       const candidate = ctx.getEvidence('orderCandidate');
       const limits = ctx.getEvidence('orderLimits') ?? prepared?.limits;
@@ -2621,7 +2735,9 @@ const mainOrder = {
     };
     function draw() {
       if (!ctx.ready()) return;
-      if (!header.isConnected) fill(ctx.view, setup.progress, setup.feedback, header, editor, output, paper);
+      if (!header.isConnected) fill(ctx.view, setup.feedback, setup.progress, header, editor, output, paper);
+      ctx.updateLive('orderReady', Boolean(prepared));
+      trialControls.hidden = !prepared;
       if (!prepared) {
         fill(header, caption(`Вариант ${ctx.variant.render} · ${imageKey(input)}. Подготовьте данные по всем размерам тайла.`));
         return;
@@ -2652,14 +2768,16 @@ const mainOrder = {
       const orient = passed ? prepared.results.filter(plan => farmMeets(plan, prepared.limits)).sort((a, b) => a.cost - b.cost || a.time - b.time)[0] : null;
       const timely = tested.filter(value => value.complete && value.time <= deadline + modelEpsilon);
       const savings = timely.length && passed ? Math.max(...timely.map(value => value.cost)) - passed.cost : 0;
-      fill(output, last ? status(last.complete ? (farmMeets(last, prepared.limits) ? 'Тайлы полные, срок и бюджет соблюдены.'
+      fill(output, last ? stats(['Время последнего опыта / срок', `${fmt(last.time, 3)} / ${fmt(deadline, 3)}`],
+        ['Стоимость последнего опыта / бюджет', `${fmt(last.cost, 3)} / ${fmt(budget, 3)}`]) : null,
+        last ? status(last.complete ? (farmMeets(last, prepared.limits) ? 'Тайлы полные, срок и бюджет соблюдены.'
         : `Тайлы полные. ${last.time > deadline + modelEpsilon ? 'Превышен срок. ' : ''}${last.cost > budget + modelEpsilon ? 'Превышена стоимость.' : ''}`)
-        : 'Есть несоответствие массива эталону.', !last.complete || !farmMeets(last, prepared.limits)) : null,
-      tested.length ? xyPlot({xTitle: 'Условная стоимость', yTitle: 'Условное время', scatter: true,
+        : 'Есть несоответствие массива эталону.', !last.complete || !farmMeets(last, prepared.limits))
+          : caption('Испытайте ферму, чтобы сравнить её с условиями заказа.'),
+      tested.length ? labDetails('Сравнить попытки на диаграмме', caption('Число у точки — количество узлов.'), xyPlot({xTitle: 'Условная стоимость', yTitle: 'Условное время', scatter: true,
         rule: {value: deadline, label: 'Срок'}, costRule: {value: budget, label: 'Бюджет'}, series: [{name: 'Ваши результаты', data: tested.map(trial =>
-          ({x: trial.cost, y: trial.time, label: String(trial.count)}))}]}) : null,
-      tested.length ? table(orderHeaders, tested.slice(-8).map(orderRow)) : null,
-      lastPlan ? node('div', {class: 'stack'}, farmStats(lastPlan), workerTable(lastPlan),
+          ({x: trial.cost, y: trial.time, label: String(trial.count)}))}]}), table(orderHeaders, tested.slice(-8).map(orderRow))) : null,
+      lastPlan ? labDetails('Расписание и изображение последнего опыта', workerTable(lastPlan),
         timelineView(lastPlan.lanes, lastPlan.time, {job: 'Тайл', signal: ctx.signal}),
         lastAcceptedImage?.equal ? pictureCanvas(lastAcceptedImage, null, input) : null) : null,
       orient ? caption(`Автоматический ориентир: ${fmt(orient.cost, 3)} усл. ед., тайл ${orient.tile}, ${orient.count} узлов
@@ -2696,11 +2814,12 @@ const reliability = {
   mount(ctx) {
     const input = fixedImage(ctx);
     const chosen = ctx.stage(4, 'acceptedOrder');
+    const controls = actionGroup(ctx.controls, 'failure', 'Условия сбоя');
     const mode = ctx.control('failure-mode', 'Режим отказа', 'classic',
-      [['classic', 'Общая остановка (ноутбук)'], ['live', 'Диспетчер (расширение)']]);
-    const percent = ctx.control('failure-percent', 'Момент отказа', 20, [[20, '20 %'], [80, '80 %']]);
+      [['classic', 'Общая остановка (ноутбук)'], ['live', 'Диспетчер (расширение)']], controls);
+    const percent = ctx.control('failure-percent', 'Момент отказа', 20, [[20, '20 %'], [80, '80 %']], controls);
     const policy = ctx.control('recovery-policy', 'Переназначение в диспетчере', 'heavy',
-      [['dynamic', 'Динамическое'], ['heavy', 'Тяжёлые сначала'], ['manual', 'Ручное']]);
+      [['dynamic', 'Динамическое'], ['heavy', 'Тяжёлые сначала'], ['manual', 'Ручное']], controls);
     const panel = node('div', {class: 'stack'});
     const output = node('div', {class: 'stack'});
     const comparison = node('div', {class: 'stack'});
@@ -2730,7 +2849,7 @@ const reliability = {
       caseKey = `${current}/${at}/${chosenPolicy}`;
       progress('Испытание завершено. Готовые и восстановленные тайлы проверены.', 1);
       compare();
-    });
+    }, controls);
     function compare() {
       const entries = ['classic', 'live'].flatMap(kind => [20, 80].flatMap(at => {
         const item = ctx.getEvidence(`recovery-${kind}-${at}`);
@@ -2759,9 +2878,12 @@ const reliability = {
       const heads = ['Сбой', 'Сохранено, тайлы', 'Сохранено, обновлений', 'Потеряно обновлений z', 'С сохранением', 'Перезапуск', 'Эталон'];
       const row = [`${at} %`, model.completed.size, fmt([...model.completed].reduce((sum, id) => sum + sample.work[id], 0), 0),
         fmt(repeated, 0), fmt(model.time, 3), fmt(model.restartTime, 3), equal];
-      fill(output, stats(['До отказа, усл. ед.', fmt(model.failure)], ['Повторно или впервые назначено', String(model.remaining.length)]),
-        table(heads, [row]), timelineView(model.lanes, model.time, {failure: model.failure, job: 'Тайл', signal: ctx.signal}),
-        pictureCanvas(sample, model.completed, imageBase), caption('Сохранённое изображение на момент общей остановки. Полный перезапуск запускается с того же момента на трёх оставшихся узлах.'));
+      fill(output, stats(['Тайлов сохранено к сбою', String(model.completed.size)], ['Тайлов осталось', String(model.remaining.length)],
+        ['Совпадение с эталоном', equal ? 'Да' : 'Нет']),
+        labDetails('Расписание и сохранённая часть изображения', table(heads, [row]),
+          timelineView(model.lanes, model.time, {failure: model.failure, job: 'Тайл', signal: ctx.signal}),
+          pictureCanvas(sample, model.completed, imageBase),
+          caption('Полный перезапуск начинается с момента сбоя на трёх оставшихся узлах.')));
       ctx.evidence(`recovery-classic-${at}`, {equal, row, restored: model.time, restart: model.restartTime});
       ctx.log(`Общая остановка на ${at} % · условные единицы`, heads, [row]);
     }
@@ -2783,23 +2905,24 @@ const reliability = {
         ctx.set(`recovery-orders-${at}`, manual);
         fill(output, status('Очередь обновлена. Запустите новый опыт, чтобы проверить её.'), assignmentInputs(manual, model.survivors, revise));
       }
-      fill(output, stats(['Отказавший узел', String(model.removed + 1)], ['Возврат в очередь', String(model.remaining.length)],
-        ['Принято уникальных тайлов', `${model.accepted.size} / ${jobs.length}`], ['Устаревшие результаты', `${model.rejected.length} отклонено`]),
+      fill(output, stats(['Отказавший узел', String(model.removed + 1)], ['Тайлов сохранено к сбою', String(model.completed.size)],
+        ['Совпадение с эталоном', equal ? 'Да' : 'Нет']), editor,
+        labDetails('Расписание и сохранённая часть изображения',
         stats(['Сохранено обновлений z', fmt(savedWork, 0)], ['Потеряно обновлений z', fmt(lost, 0)],
-          ['Полное время восстановления', fmt(model.time, 3)], ['Полный перезапуск', fmt(model.restartTime, 3)]),
-        editor, retry.length ? table(['Тайл', 'Откуда', 'Куда', 'Старая попытка', 'Новая попытка'], retry) : null,
+          ['Принято уникальных тайлов', `${model.accepted.size} / ${jobs.length}`], ['Устаревшие результаты', `${model.rejected.length} отклонено`]),
+        retry.length ? table(['Тайл', 'Откуда', 'Куда', 'Старая попытка', 'Новая попытка'], retry) : null,
         timelineView(model.lanes, model.time, {failure: model.failure, job: 'Тайл', signal: ctx.signal}),
         caption(`Сумма простоев: ${fmt(model.idle.reduce((sum, time) => sum + time, 0), 3)} усл. ед. При совпадении моментов сначала принимаются завершившиеся работы.`),
         pictureCanvas(reference, model.completed, input),
-        caption(`Полный перезапуск: те же ${model.survivors.length} исправных узлов. ${selected === 'manual' ? 'Для перезапуска использовано правило «тяжёлые сначала».' : 'Политика перераспределения та же.'}`));
+        caption(`Полный перезапуск: те же ${model.survivors.length} исправных узлов. ${selected === 'manual' ? 'Для перезапуска использовано правило «тяжёлые сначала».' : 'Политика перераспределения та же.'}`)));
       ctx.evidence(`recovery-live-${at}`, {equal, row, restored: model.time, restart: model.restartTime});
       ctx.log(`Отказ диспетчера на ${at} % · условные единицы`, heads, [row]);
     }
-    ctx.controls.append(caption('В диспетчере выходит из строя активный узел с меньшим номером. Если активных тайлов нет, отключается узел 1.'));
+    controls.append(labDetails('Как выбирается отказавший узел', caption('В диспетчере выходит из строя активный узел с меньшим номером. Если активных тайлов нет, отключается узел 1.')));
     ctx.observe(() => {
       if (!ctx.ready()) return;
       ctx.controlInput('recovery-policy').disabled = mode() === 'classic';
-      if (!output.isConnected) fill(ctx.view, run.progress, run.feedback, panel, output, comparison);
+      if (!output.isConnected) fill(ctx.view, run.feedback, run.progress, comparison, panel, output);
       compare();
       fill(panel, mode() === 'live' && chosen
         ? caption(`Штатная ферма: ${chosen.count} узлов, тайл ${chosen.tile}, ${strategyLabel(chosen.strategy).toLowerCase()}.`)
@@ -2829,7 +2952,8 @@ const delivery = {
   },
   mount(ctx) {
     const image = fixedImage(ctx);
-    const palette = ctx.control('delivery-palette', 'Палитра', image.palette, paletteOptions);
+    const controls = actionGroup(ctx.controls, 'png', 'Итоговое изображение');
+    const palette = ctx.control('delivery-palette', 'Палитра', image.palette, paletteOptions, controls);
     const pc = ctx.stage(2, 'pcChoice');
     const accepted = ctx.stage(4, 'acceptedOrder');
     let pngResult = renderMemory.get(ctx.memoryKey);
@@ -2863,12 +2987,13 @@ const delivery = {
       renderMemory.set(ctx.memoryKey, sample);
       draw();
       progress(`Различий с эталоном: ${sample.differences}.${sample.unavailable ? ' Использован последовательный режим.' : ''}`, 1, !sample.equal);
-    }, [save]);
-    ctx.controls.append(save, farmLink('5/2', 'Лаборатория замеров'));
+    }, controls, [save]);
+    controls.append(save);
+    if (!pc) controls.append(farmLink('5/2', 'Лаборатория замеров'));
     function draw() {
       if (!ctx.ready()) return;
       save.disabled = !pngResult?.equal;
-      if (!summary.isConnected) fill(ctx.view, summary, run.progress, run.feedback, view);
+      if (!summary.isConnected) fill(ctx.view, run.feedback, run.progress, view, labDetails('Испытания фермы и перенос на кластер', summary));
       const benchmark = ctx.stage(2, 'series');
       const best = benchmark?.rows.filter(row => row.differences === 0).sort((a, b) => a.time - b.time)[0];
       const failureRows = ['classic', 'live'].flatMap(mode => [20, 80].flatMap(at => {
@@ -3634,6 +3759,199 @@ const studyMaterials = {
   }
 };
 
+// src/lab-guide.mjs
+const savedTrials = ctx => ctx.getEvidence('tested') ?? {};
+const completedRecoveries = ctx => ['classic', 'live'].flatMap(mode => [20, 80].map(at =>
+  [mode, at, ctx.getEvidence(`recovery-${mode}-${at}`)?.equal]));
+
+const labGuides = {
+  '4/1': {
+    goal: 'Найдите, какая часть кадра сильнее всего мешает достичь 60 FPS.',
+    result: 'Время кадра и узкое место',
+    read: 'Для 60 FPS кадр должен занимать не больше 16,67 мс. Сравнивайте время кадра с этой границей, а экономию — с результатом после изменения одного этапа.',
+    steps(ctx) {
+      const trials = savedTrials(ctx);
+      const third = Object.keys(trials).some(cores => Number(cores) >= 12);
+      const cores = !trials[4] ? 4 : !trials[8] ? 8 : !third ? '12 или больше' : null;
+      const counter = ctx.getEvidence('counter');
+      return [
+        ['Снимите исходный профиль на одном ядре', ctx.getEvidence('baseline'), 'baseline'],
+        [cores === null ? 'Профили на 4, 8 и 12+ ядрах сохранены'
+          : `Выберите ${cores} ${cores === 4 ? 'ядра' : 'ядер'}, задайте прогноз и снимите профиль`, cores === null, 'trials'],
+        [counter && !counter.confirmed
+          ? 'Сравните экономию и попробуйте уменьшить другую часть кадра'
+          : trials[ctx.selected('cores')] ? 'Уменьшите одну часть кадра и проверьте, где выигрыш больше'
+            : 'Выберите уже испытанное число ядер и измените одну часть кадра', counter?.confirmed, 'counter'],
+        ['Введите ускорение и эффективность для 4 и 8 ядер', ctx.hasAnswers(), 'answer']
+      ];
+    }
+  },
+  '4/2': {
+    goal: 'Выберите оптимизацию для двух компьютеров и соберите обновление за 6 единиц или меньше.',
+    result: 'Сравнение оптимизаций и сборок',
+    read: 'В таблице сравнивайте время только внутри одного числа ядер. Единицы на разработку ограничивают набор изменений, а миллисекунды показывают скорость игры.',
+    steps(ctx) {
+      const profiles = ctx.getEvidence('profiles') ?? [];
+      const installed = ctx.getEvidence('installed');
+      return [
+        [`Сохраните профили двух оптимизаций · ${profiles.length} из 2`, profiles.includes(1) && profiles.includes(2), 'profiles'],
+        ['Сравните времена, выберите вариант отдельно для 2 и 8 ядер и установите профили',
+          installed?.[0] === 2 && installed?.[1] === 1, 'assign'],
+        ['Отметьте изменения в пределах 6 единиц и нажмите «Испытать сборку»',
+          (ctx.getEvidence('builds') ?? []).some(mask => mask > 0), 'build']
+      ];
+    }
+  },
+  '4/3': {
+    goal: 'Проверьте, выдержит ли одна сборка 60 FPS на всех трёх сценах.',
+    result: 'Какие сцены укладываются в 60 FPS',
+    read: 'Смотрите столбец «Время кадра». Выпуск возможен, когда в каждой строке «В бюджете». На графике число у точки — количество ядер.',
+    steps(ctx) {
+      const builds = ctx.stage(2, 'builds') ?? [];
+      const tested = ctx.getEvidence('scenes')?.[`${ctx.selected('release-build')}-${ctx.selected('release-cores')}`] ?? [];
+      return [
+        [builds.length ? 'Выберите испытанную сборку и число ядер' : 'Испытайте сборку в задании 4.2',
+          builds.length && ctx.selected('release-build') !== undefined, 'assembly', builds.length ? null : '4/2'],
+        ['Запустите тест обычной игры', tested.includes(0), 'scenes'],
+        [`Запустите тест столкновения и сложной логики · ${tested.filter(value => value > 0).length} из 2`, tested.includes(1) && tested.includes(2), 'scenes']
+      ];
+    }
+  },
+  '4/4': {
+    goal: 'Найдите минимум ядер для 2000 объектов при 60 FPS и проверьте, возможны ли 120 FPS.',
+    result: 'Сколько объектов успеет обработать движок',
+    read: 'Точка на графике показывает максимум объектов при выбранном числе ядер. Линия «Размер мира» — требуемые 2000 объектов. Если вся кривая ниже линии, цель недостижима.',
+    steps(ctx) {
+      return [
+        ['При 60 FPS испытайте разные числа ядер и найдите минимальное подходящее', ctx.getEvidence('accepted60'), 'world'],
+        ['Переключитесь на 120 FPS и проверьте весь диапазон от 1 до 32 ядер', ctx.getEvidence('scan120'), 'world'],
+        ['Предложите, что изменить в алгоритме для 120 FPS', ctx.hasExplanation(), 'answer']
+      ];
+    }
+  },
+  '4/5': {
+    goal: 'Подготовьте рекомендацию о выпуске игры на основе своих испытаний.',
+    result: 'Данные для отчёта',
+    read: 'В каждой паре строк «До» и «После» выделено одинаковое число ядер. Сравните, как изменились время кадра и стоимость, а затем добавьте вывод о вместимости мира.',
+    steps(ctx) {
+      const missing = [1, 2, 3, 4].find(n => !ctx.passed(n));
+      return [
+        [missing ? `Завершите задание 4.${missing} для отчёта` : 'Результаты диагностики, выпуска и игрового мира готовы',
+          !missing, 'results', missing ? `4/${missing}` : null],
+        ['По таблице «До и после» напишите рекомендацию студии', ctx.hasExplanation(), 'answer']
+      ];
+    }
+  },
+  '4/6': {
+    goal: 'Найдите самую быструю и самую экономичную конфигурации для своего варианта.',
+    result: 'Сравнение конфигураций',
+    read: 'На графике ниже значит быстрее, левее значит дешевле. Экономичную конфигурацию ищите только среди тех, что укладываются в цель 60 FPS.',
+    steps(ctx) {
+      return [
+        ['Сравните точки на графике и укажите самый быстрый и экономичный варианты', ctx.hasAnswers('fast', 'cheap'), 'results'],
+        ['Для экономичного решения запишите ускорение, эффективность и долю затрат на обмен',
+          ctx.answer('cheap') === 'none' || ctx.hasAnswers('speed', 'eff', 'ratio'), 'answer']
+      ];
+    }
+  },
+  '4/7': {
+    goal: 'Проверьте, быстрее ли результат на четырёх ядрах идеальной линейной оценки.',
+    result: 'Время на одном и четырёх ядрах',
+    read: 'Линейная граница — время на одном ядре, делённое на четыре. Сравните её с 9 мс из условия.',
+    steps(ctx) {
+      return [['Сравните 9 мс с линейной границей, затем запишите ускорение и эффективность', ctx.hasAnswers(), 'answer']];
+    }
+  },
+  '5/1': {
+    goal: 'Проверьте, меняется ли итоговое изображение при другом размере тайлов, и найдите тяжёлые участки.',
+    result: 'Изображение и карта трудоёмкости',
+    read: 'В режиме «Изображение» виден фрактал, в режиме «Карта трудоёмкости» — работа по участкам. Чем насыщеннее цвет на карте, тем больше повторов формулы потребовал тайл.',
+    steps(ctx) {
+      const maps = ctx.getEvidence('fullMaps') ?? {};
+      return [
+        ['Найдите на сетке предполагаемый тяжёлый участок и отметьте тайл',
+          Object.values(maps).some(item => item.predicted > 0) || ctx.live('marked') > 0, 'mark'],
+        ['Выберите тайл 40 пикселей и нажмите «Построить и сверить»', maps[40]?.same, 'map-run'],
+        ['Повторите расчёт с тайлом 160 пикселей и проверьте совпадение', maps[160]?.same, 'map-run']
+      ];
+    }
+  },
+  '5/2': {
+    goal: 'Выберите на своём компьютере быстрый режим, который даёт правильное изображение.',
+    result: 'Замеры на вашем компьютере',
+    read: 'В таблице «Различий» должно быть 0. Среди таких строк ищите меньшую медиану времени. Каждая строка — один размер тайла и один способ расчёта.',
+    steps(ctx) {
+      const series = ctx.getEvidence('series');
+      return [
+        ['Отметьте не меньше двух размеров тайла и двух размеров пула. Выполните план замеров',
+          series?.tiles.length >= 2 && series.rows.filter(row => row.count === 0).length === series.tiles.length, 'benchmark'],
+        ['Найдите быструю строку без различий с эталоном и сохраните выбор для ПК', ctx.getEvidence('pcChoice'), 'pc-pick']
+      ];
+    }
+  },
+  '5/3': {
+    goal: 'Сначала распределите работу вручную, затем сравните способы автоматической раздачи.',
+    result: 'Кто выполняет группы и сколько длится работа',
+    read: 'На схеме одна строка соответствует узлу, прямоугольник — группе тайлов. Пустое место показывает простой. Общее время — момент завершения последней группы.',
+    steps(ctx) {
+      const manual = ctx.getEvidence('manual');
+      const trials = Object.values(ctx.getEvidence('comparisons') ?? {});
+      const enough = trials.length >= 3 && ['count', 'fee', 'tile'].every(key => new Set(trials.map(item => item[key])).size >= 2);
+      const manualSelected = ctx.selected('dispatch-view') === 'manual';
+      return [
+        ['Выберите ручное распределение и загрузите очередь', manual?.complete || ctx.live('queue'), manualSelected ? 'queue' : 'dispatch'],
+        ['Перенесите группу и нажмите «Старт», чтобы доиграть расписание', manual?.complete, manualSelected ? 'manual' : 'dispatch'],
+        [`В автоматическом режиме проведите 3 опыта с разными узлами, тайлами и ценами · ${trials.length}`, enough, 'dispatch']
+      ];
+    }
+  },
+  '5/4': {
+    goal: 'Подберите ферму, которая укладывается в срок и бюджет. Затем попробуйте уменьшить стоимость.',
+    result: 'Срок и стоимость заказа',
+    read: 'Сравните время опыта со сроком, а стоимость — с бюджетом. Каждое значение должно быть не выше своего предела.',
+    steps(ctx) {
+      const accepted = ctx.getEvidence('acceptedOrder');
+      const candidate = ctx.getEvidence('orderCandidate');
+      return [
+        ['Подготовьте заказ, чтобы получить его срок и бюджет', ctx.live('orderReady'), 'order-start'],
+        ['Подберите узлы и стратегию, затем испытайте ферму', candidate?.complete, 'order-trial'],
+        [accepted ? 'Попробуйте снизить стоимость, сохранив срок, и проверьте новый вариант'
+          : 'Проверьте испытанный вариант. При превышении срока или бюджета измените настройки', ctx.checked(), 'answer']
+      ];
+    }
+  },
+  '5/5': {
+    goal: 'Проверьте, сколько работы можно сохранить при раннем и позднем отказе узла.',
+    result: 'Сохранённая работа и время восстановления',
+    read: 'Пунктир на схеме отмечает момент отказа. В итоговой таблице сравнивается время от начала заказа до завершения при восстановлении и при полном перезапуске.',
+    steps(ctx) {
+      const trials = completedRecoveries(ctx);
+      const rules = [['classic', 'общей остановке'], ['live', 'продолжении работы']];
+      return rules.map(([mode, label]) => {
+        if (mode === 'live' && !ctx.stage(4, 'acceptedOrder')) return ['Примите ферму в 5.4, чтобы проверить работу после отказа', false, 'failure', '5/4'];
+        const cases = trials.filter(entry => entry[0] === mode);
+        const missing = cases.filter(entry => !entry[2]).map(entry => `${entry[1]} %`);
+        return [missing.length ? `Смоделируйте отказ при ${label} на ${missing.join(' и ')} времени заказа`
+          : `Оба сценария при ${label} проверены`, !missing.length, 'failure'];
+      });
+    }
+  },
+  '5/6': {
+    goal: 'Сдайте проверенный фрактал и отчёт о работе выбранной фермы.',
+    result: 'Изображение и результаты для сдачи',
+    read: '«Различий с эталоном: 0» означает, что все пиксели рассчитаны правильно. Реальные замеры показывают скорость вашего браузера, симуляция — свойства выбранной фермы.',
+    steps(ctx) {
+      const missing = [1, 2, 3, 4, 5].find(n => !ctx.passed(n));
+      return [
+        [missing ? `Завершите задание 5.${missing} для отчёта` : 'Предыдущие испытания готовы',
+          !missing, 'results', missing ? `5/${missing}` : null],
+        ['Постройте фрактал, убедитесь в совпадении и скачайте PNG', ctx.getEvidence('png')?.equal, 'png'],
+        ['Объясните выбор фермы, затем проверьте задание и скачайте отчёт', ctx.hasExplanation(), 'answer']
+      ];
+    }
+  }
+};
+
 // src/app.mjs
 
 const themes = [theme1, theme2, theme3, theme4, theme5];
@@ -3770,7 +4088,10 @@ function showHome() {
   const total = totals.reduce((sum, item) => sum + item.total, 0);
   const cards = themes.map((theme, index) => {
     const progress = totals[index];
-    return node('a', {class: 'topic-row', href: `#${theme.id}/${getMaterial(theme)?.passed ? '1' : 'materials'}`},
+    const tasks = state.profiles[state.journal];
+    const next = theme.lab ? theme.tasks.findIndex((task, i) => !task.additional && !tasks?.[taskKey(theme, i)]?.check?.ok) : 0;
+    const start = next < 0 ? progress.total : next + 1;
+    return node('a', {class: 'topic-row', href: `#${theme.id}/${getMaterial(theme)?.passed ? start : 'materials'}`},
       node('span', {class: 'topic-number'}, String(theme.id).padStart(2, '0')),
       node('div', {}, node('strong', {}, theme.title), node('span', {class: 'caption'}, theme.description)),
       node('span', {class: 'topic-progress'}, progress.completed ? `${progress.completed} из ${progress.total}`
@@ -3792,10 +4113,22 @@ function setupContext(theme, task, taskIndex, els, signal, data) {
   const key = taskKey(theme, taskIndex);
   const variant = variantsFor(state.journal);
   const definitions = new Map();
+  const active = {};
   let listener = () => {};
   const ctx = {
     ...els, variant, signal, mode: state.mode, memoryKey: `${state.journal}:${key}`,
-    ready: () => state.mode === 'free' || data.started,
+    ready: () => theme.lab || state.mode === 'free' || data.started,
+    checked: () => data.check.ok === true,
+    answer: name => data.answers[name],
+    hasAnswers: (...names) => (names.length ? names : task.answers.map(([name]) => name))
+      .every(name => String(data.answers[name] ?? '').trim()),
+    hasExplanation: () => Boolean(data.explanation.trim()),
+    selected: name => definitions.get(name)?.current(),
+    live: name => active[name],
+    updateLive(name, value) {
+      active[name] = value;
+      els.updateGuide?.();
+    },
     stage: (number, name) => state.profiles[state.journal]?.[taskKey(theme, number - 1)]?.evidence[name],
     passed: number => state.profiles[state.journal]?.[taskKey(theme, number - 1)]?.check?.ok === true,
     log(label, headers, rows) {
@@ -3807,8 +4140,8 @@ function setupContext(theme, task, taskIndex, els, signal, data) {
       const saved = data.settings[name];
       return Array.isArray(fallback) ? (Array.isArray(saved) ? saved : fallback) : saved ?? fallback;
     },
-    set(name, value) { data.settings[name] = value; persist(); },
-    evidence(name, value) { data.evidence[name] = value; persist(); },
+    set(name, value) { data.settings[name] = value; persist(); els.updateGuide?.(); },
+    evidence(name, value) { data.evidence[name] = value; persist(); els.updateGuide?.(); },
     getEvidence: name => data.evidence[name],
     record(label, headers, rows, key = label) {
       const next = {label, headers, rows};
@@ -3867,8 +4200,9 @@ function setupContext(theme, task, taskIndex, els, signal, data) {
         if (valueLabel) valueLabel.textContent = ` · ${fmt(next)}${spec.suffix ?? ''}`;
         persist();
         if (notify) listener();
+        els.updateGuide?.();
       }
-      definitions.set(name, {input, set(next) {
+      definitions.set(name, {input, current: () => value, set(next) {
         if (spec.check) input.checked = next;
         else input.value = typeof next === 'number' && !Array.isArray(spec) && !spec.range
           ? fmt(next, 7).replace(/\s/g, '') : String(next);
@@ -3911,9 +4245,59 @@ function exerciseView(theme, index, side, signal) {
   const profile = state.profiles[state.journal] ??= {};
   const key = taskKey(theme, index);
   const data = profile[key] ??= blankTask();
-  const controls = node('div', {class: 'controls'}, node('h3', {}, 'Управление'));
+  const guide = labGuides[`${theme.id}/${index + 1}`];
+  const controls = node('div', {class: 'controls'}, node('h3', {}, guide ? 'Настройки и действия' : 'Управление'));
   const view = node('div', {class: 'viz stack'});
-  const content = node('article', {class: 'exercise'});
+  const content = node('article', {class: guide ? 'exercise lab-exercise' : 'exercise'});
+  const progress = node('section', {class: 'lab-walkthrough', 'aria-label': 'Порядок работы'});
+  const nextAtEnd = node('div', {class: 'button-row'});
+  let guideSignature, guideFrame;
+  function afterPassing() {
+    const following = theme.tasks[index + 1];
+    return following && following.additional === task.additional
+      ? node('a', {class: 'button primary', href: `#${theme.id}/${index + 2}`}, `Дальше · ${following.title}`)
+      : button('Скачать отчёт по теме', () => exportReport(theme));
+  }
+  function focusPart(name) {
+    const part = content.querySelector(`[data-action="${name}"]`) ?? controls;
+    for (let parent = part; parent && parent !== content; parent = parent.parentElement) {
+      if (parent.tagName === 'DETAILS') parent.open = true;
+    }
+    part.scrollIntoView({block: 'center'});
+    const target = [...part.querySelectorAll('button:not(:disabled), select:not(:disabled), input:not(:disabled), textarea, a')]
+      .find(element => element.getClientRects().length);
+    if (target) target.focus({preventScroll: true});
+    else {
+      part.tabIndex = -1;
+      part.focus({preventScroll: true});
+    }
+  }
+  function updateGuide() {
+    if (!guide || state.mode === 'free' || signal.aborted || guideFrame) return;
+    guideFrame = requestAnimationFrame(() => {
+      guideFrame = 0;
+      if (signal.aborted) return;
+      const steps = guide.steps(ctx).map(([label, done, focus, route]) => [label, Boolean(done), focus, route]);
+      const next = steps.findIndex(([, done]) => !done);
+      const passed = ctx.checked() && next < 0;
+      const signature = JSON.stringify([steps, passed]);
+      if (guideSignature === signature) return;
+      guideSignature = signature;
+      const advance = passed ? afterPassing() : button(next < 0 ? 'К проверке задания' : 'К этому шагу',
+        () => focusPart(steps[next]?.[2] ?? 'answer'));
+      nextAtEnd.replaceChildren(...(passed ? [afterPassing()] : []));
+      progress.replaceChildren(
+        node('div', {class: 'lab-walk-heading'}, node('h3', {}, 'Порядок работы'),
+          node('span', {class: 'caption'}, `${steps.filter(([, done]) => done).length} из ${steps.length}`)),
+        node('ol', {class: 'lab-walk-list'}, steps.map(([label, done], i) =>
+          node('li', {class: done ? 'step-done' : i === next ? 'step-current' : '', 'aria-current': i === next ? 'step' : undefined},
+            node('span', {class: 'step-number', 'aria-hidden': 'true'}, done ? '✓' : String(i + 1)),
+            node('span', {}, done ? node('span', {class: 'visually-hidden'}, 'Выполнено. ') : null, label)))),
+        node('div', {class: 'lab-walk-footer'},
+          passed ? caption('Задание зачтено.') : next < 0 ? caption('Опыты готовы. Проверьте задание.') : null,
+          steps[next]?.[3] ? node('a', {class: 'button secondary', href: `#${steps[next][3]}`}, `Перейти к ${steps[next][3].replace('/', '.')}`) : advance));
+    });
+  }
   const journalList = node('div', {class: 'stack'});
   const journalTitle = node('summary', {}, 'Журнал испытаний');
   const journal = node('details', {}, journalTitle, journalList);
@@ -3924,7 +4308,7 @@ function exerciseView(theme, index, side, signal) {
       node('summary', {}, `${order + 1}. ${entry.label}`), table(entry.headers, entry.rows))));
   }
   journal.addEventListener('toggle', updateJournal);
-  const ctx = setupContext(theme, task, index, {controls, view, updateJournal}, signal, data);
+  const ctx = setupContext(theme, task, index, {controls, view, updateJournal, updateGuide}, signal, data);
   const labelling = `${theme.id}.${index + 1} ${task.title}`;
   const mode = node('div', {class: 'mode', role: 'group', 'aria-label': 'Режим работы'});
   function switchMode(next) {
@@ -3940,18 +4324,19 @@ function exerciseView(theme, index, side, signal) {
     mode.append(pick);
   }
   const steps = typeof task.steps === 'function' ? task.steps(ctx) : task.steps;
-  const brief = node('div', {class: 'task-brief'},
-    node('div', {class: 'task-context'}, node('h3', {}, 'Ситуация'), node('p', {}, task.context)),
-    node('div', {class: 'task-steps'}, node('h3', {}, 'Что сделать'), node('ol', {}, steps.map(step => node('li', {}, step)))));
-  const header = node('header', {}, node('div', {class: 'exercise-title'}, node('h2', {}, labelling), mode),
-    brief, task.formula ? node('div', {class: 'formula', html: task.formula}) : null);
+  const situation = node('div', {class: 'task-context'}, guide ? null : node('h3', {}, 'Ситуация'), node('p', {}, task.context));
+  const instructions = node('div', {class: 'task-steps'}, node('h3', {}, 'Что сделать'), node('ol', {}, steps.map(step => node('li', {}, step))));
+  const formula = task.formula ? node('div', {class: 'formula', html: task.formula}) : null;
+  const header = node('header', {}, node('div', {class: 'exercise-title'}, node('h2', {}, labelling), mode));
   const predictionText = node('input', {type: 'text', name: 'prediction', value: data.prediction, maxLength: 900,
     oninput: event => { data.prediction = event.target.value; persist(); }});
   const prompt = fieldText(task.prediction, predictionText);
   const recordedPrediction = node('details', {}, node('summary', {}, 'Прогноз сохранён'), prompt);
   const prediction = node('section', {class: 'prediction'}, prompt);
-  const experiment = node('section', {class: 'experiment'}, controls, view);
-  const answer = node('section', {class: 'answer-area'});
+  const results = guide ? node('div', {class: 'lab-results stack', 'data-action': 'results'},
+    node('div', {}, node('h3', {}, guide.result), caption(guide.read)), view) : view;
+  const experiment = node('section', {class: 'experiment'}, controls, results);
+  const answer = node('section', {class: 'answer-area', 'data-action': 'answer'});
   const launch = button('Открыть опыт', () => {
     if (!data.prediction.trim()) {
       predictionText.setCustomValidity('Сначала запишите короткий прогноз.');
@@ -3965,17 +4350,27 @@ function exerciseView(theme, index, side, signal) {
   }, 'primary');
   predictionText.addEventListener('input', () => predictionText.setCustomValidity(''));
   predictionText.addEventListener('keydown', event => {
-    if (event.key === 'Enter' && !launch.hidden) { event.preventDefault(); launch.click(); }
+    if (!guide && event.key === 'Enter' && !launch.hidden) { event.preventDefault(); launch.click(); }
   });
-  prediction.append(launch);
-  content.append(header, prediction, experiment, answer);
+  if (guide) {
+    prediction.classList.add('lab-prediction');
+    header.append(node('p', {class: 'lab-goal'}, guide.goal), situation,
+      node('details', {class: 'lab-theory'}, node('summary', {}, 'Теория и прогноз'), instructions, formula, prediction));
+    if (state.mode !== 'free') content.append(header, progress, experiment, answer);
+    else content.append(header, experiment, answer);
+  } else {
+    header.append(node('div', {class: 'task-brief'}, situation, instructions));
+    if (formula) header.append(formula);
+    prediction.append(launch);
+    content.append(header, prediction, experiment, answer);
+  }
   if (theme.lab) content.append(node('section', {}, journal));
   updateJournal();
   function updateGate() {
-    prediction.hidden = state.mode === 'free';
+    prediction.hidden = !guide && state.mode === 'free';
     launch.hidden = data.started;
     prediction.classList.toggle('is-recorded', data.started);
-    if (data.started) {
+    if (!guide && data.started) {
       recordedPrediction.append(prompt);
       prediction.replaceChildren(recordedPrediction);
     }
@@ -3983,8 +4378,13 @@ function exerciseView(theme, index, side, signal) {
     answer.hidden = state.mode === 'free' || !ctx.ready();
     if (ctx.ready()) ctx.draw();
     else view.replaceChildren(node('div', {class: 'placeholder'}, 'Запишите прогноз, чтобы открыть модель.'));
+    updateGuide();
   }
   task.mount(ctx);
+  if (guide && controls.childElementCount === 1) {
+    controls.hidden = true;
+    experiment.classList.add('result-only');
+  }
 
   const fields = node('div', {class: 'answer-grid'});
   const feedback = node('div', {role: 'status', 'aria-live': 'polite'});
@@ -4005,6 +4405,7 @@ function exerciseView(theme, index, side, signal) {
       feedback.replaceChildren(caption('Ответ обновлён. Его можно проверить снова.'));
     }
     persist();
+    updateGuide();
   }
   for (const [field, label, options] of task.answers) {
     const initial = typeof data.answers[field] === 'string' ? data.answers[field] : '';
@@ -4016,7 +4417,7 @@ function exerciseView(theme, index, side, signal) {
   }
   if (task.explanation) {
     const wrap = fieldText(task.explanation, node('textarea', {value: data.explanation, maxLength: 4000, name: 'explanation',
-      oninput: event => { data.explanation = event.target.value; persist(); }}));
+      oninput: event => { data.explanation = event.target.value; persist(); updateGuide(); }}));
     wrap.classList.add('wide');
     fields.append(wrap, node('p', {class: 'caption wide'}, 'Текст сохраняется в отчёте для обсуждения с преподавателем.'));
   }
@@ -4029,8 +4430,10 @@ function exerciseView(theme, index, side, signal) {
     persist();
     showCheck();
     refreshSidebar(side, theme, index);
+    updateGuide();
   }}, fields, node('div', {class: 'button-row'}, node('button', {class: 'button primary', type: 'submit'}, 'Проверить задание')));
-  answer.append(node('h3', {}, 'Ответ'), node('details', {}, node('summary', {}, 'Подсказка'), caption(task.hint)), form, feedback);
+  answer.append(node('h3', {}, guide ? 'Сдача задания' : 'Ответ'), node('details', {}, node('summary', {}, 'Подсказка'), caption(task.hint)), form, feedback);
+  if (guide) answer.append(nextAtEnd);
   showCheck();
   return {content, activate: updateGate};
 }
@@ -4142,7 +4545,10 @@ function showRoute(focus = true) {
     main.replaceChildren(node('nav', {class: 'crumb', 'aria-label': 'Путь к теме'},
       node('a', {href: '#'}, 'Все темы'), node('span', {'aria-hidden': 'true'}, '/'), node('span', {}, `Тема ${theme.id} · вариант ${v}`)),
     node('div', {class: 'theme-header'}, node('h1', {}, theme.title), node('p', {class: 'lead'}, theme.description)),
-    node('div', {class: 'theme-body'}, side, screen.content));
+      node('div', {class: 'theme-body'}, theme.lab
+        ? node('details', {class: 'lab-nav', open: !matchMedia('(max-width: 730px)').matches},
+          node('summary', {}, reading ? 'Задания темы' : `Задания темы · ${theme.id}.${index + 1}`), side)
+        : side, screen.content));
     screen.activate?.();
   }
   if (focus) {
